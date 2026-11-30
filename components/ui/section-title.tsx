@@ -1,6 +1,9 @@
+'use client';
+
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/components/providers/language-provider';
 
 interface SectionTitleProps {
   title: string;
@@ -15,12 +18,15 @@ interface SectionTitleProps {
 export function SectionTitle({
   title,
   href,
-  linkLabel = 'Lihat semua',
+  linkLabel,
   kicker,
   accentColor,
   id,
   className,
 }: SectionTitleProps) {
+  const { t } = useI18n();
+  const label = linkLabel ?? t('Lihat semua');
+
   return (
     <div className={cn('border-b border-border pb-3', className)}>
       <div className="flex items-end justify-between gap-4">
@@ -52,7 +58,7 @@ export function SectionTitle({
             href={href}
             className="group inline-flex shrink-0 items-center gap-1 pb-0.5 text-kicker font-extrabold uppercase text-teal transition-colors hover:text-brand"
           >
-            {linkLabel}
+            {label}
             <ArrowUpRight
               className="h-3.5 w-3.5 transition-transform duration-300 ease-editorial group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
               aria-hidden

@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, BarChart3, LayoutPanelTop, Newspaper, Smartphone } from 'lucide-react';
+import { ArrowRight, LayoutPanelTop, Newspaper, Smartphone } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 
 export const metadata: Metadata = {
   title: 'Iklan',
   description:
-    'Rate card dan format iklan di INDONEWS: display, native article, newsletter, dan media sosial.',
+    'Rate card dan format iklan di INDONEWS: display, native article, dan media sosial.',
 };
 
 const stats = [
@@ -38,13 +38,6 @@ const formats = [
     size: '320 × 100 px',
     placement: 'Melekat di bawah layar, mobile',
     price: 'Rp12.500.000 / bulan',
-  },
-  {
-    icon: BarChart3,
-    title: 'Newsletter Sponsorship',
-    size: 'Blok 120 kata + logo',
-    placement: 'Ringkasan Harian (84.200 pelanggan)',
-    price: 'Rp9.000.000 / edisi',
   },
 ];
 

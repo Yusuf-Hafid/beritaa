@@ -1,8 +1,10 @@
 import Link from 'next/link';
-import { ArrowUpRight, Hash } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { ArticleCard } from '@/components/news/article-card';
 import { getCategory, categories } from '@/data/categories';
+import { CategoryIcon } from '@/components/ui/category-icon';
 import { getArticlesByCategory } from '@/lib/get-articles';
+import { getServerI18n } from '@/lib/i18n/server';
 import { cn } from '@/lib/utils';
 import type { CategorySlug } from '@/lib/types';
 
@@ -17,10 +19,11 @@ export async function CategorySection({
   index = 0,
   className,
 }: CategorySectionProps) {
+  const { lang, t } = await getServerI18n();
   const category = getCategory(categorySlug);
   if (!category) return null;
 
-  const sectionArticles = await getArticlesByCategory(categorySlug);
+  const sectionArticles = await getArticlesByCategory(categorySlug, lang);
   if (sectionArticles.length === 0) return null;
 
   const [lead, ...rest] = sectionArticles;
@@ -40,21 +43,21 @@ export async function CategorySection({
               style={{ backgroundColor: `${category.color}18` }}
               aria-hidden
             >
-              <Hash
+              <CategoryIcon
+                slug={category.slug}
                 className="h-4.5 w-4.5"
                 style={{ color: category.color }}
-                aria-hidden
               />
             </span>
             <div>
               <p className="eyebrow" style={{ color: category.color }}>
-                Kategori
+                {t('Kategori')}
               </p>
               <h2
                 id={titleId}
                 className="mt-0.5 font-serif text-h2 font-black tracking-tight text-foreground"
               >
-                {category.name}
+                {t(category.name)}
               </h2>
             </div>
           </div>
@@ -63,7 +66,7 @@ export async function CategorySection({
             href={`/${category.slug}`}
             className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-4 py-2 text-[0.625rem] font-extrabold uppercase tracking-[0.14em] text-foreground transition-all hover:border-brand hover:text-brand hover:bg-muted/40"
           >
-            Lihat semua
+            {t('Lihat semua')}
             <ArrowUpRight
               className="h-3 w-3 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
               aria-hidden
@@ -83,7 +86,7 @@ export async function CategorySection({
         {hasSide && (
           <div className="rounded-xl border border-border bg-card p-4 shadow-card">
             <p className="eyebrow text-muted-foreground mb-3">
-              Lainnya di {category.name}
+              {t('Lainnya di')} {t(category.name)}
             </p>
             <div className="divide-y divide-border/60">
               {sideArticles.map((article) => (

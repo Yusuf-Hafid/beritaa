@@ -33,7 +33,7 @@ const leaders = [
     initials: 'LM',
     name: 'Laras Murti',
     role: 'Kepala Desk Digital',
-    focus: 'Distribusi, newsletter, dan produk pembaca',
+    focus: 'Distribusi dan produk pembaca',
   },
 ];
 

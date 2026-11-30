@@ -1,20 +1,22 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { Flame, BookmarkPlus, TrendingUp } from 'lucide-react';
-import { NewsletterForm } from '@/components/shared/newsletter-form';
 import { getAllArticles, getPopularArticles } from '@/lib/get-articles';
 import { categories } from '@/data/categories';
+import { CategoryIcon } from '@/components/ui/category-icon';
 import { formatWaktuRelatif } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { getServerI18n } from '@/lib/i18n/server';
 
 interface SidebarProps {
   className?: string;
 }
 
 export async function Sidebar({ className }: SidebarProps) {
+  const { lang, t } = await getServerI18n();
   const [popular, allArticles] = await Promise.all([
-    getPopularArticles(5),
-    getAllArticles(),
+    getPopularArticles(5, lang),
+    getAllArticles(lang),
   ]);
   const popularSlugs = new Set(popular.map((article) => article.slug));
   const rekomendasi = allArticles
@@ -25,7 +27,7 @@ export async function Sidebar({ className }: SidebarProps) {
     .slice(0, 3);
 
   return (
-    <aside className={cn('space-y-8', className)} aria-label="Sidebar">
+    <aside className={cn('space-y-8', className)} aria-label={t('Sidebar')}>
       {/* ── Terpopuler ── */}
       <section
         aria-labelledby="terpopuler-title"
@@ -35,9 +37,9 @@ export async function Sidebar({ className }: SidebarProps) {
         <div className="flex items-center justify-between gap-2 bg-neutral-900 px-5 py-3 text-white">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-brand" aria-hidden />
-            <span className="eyebrow text-white">Terpopuler</span>
+            <span className="eyebrow text-white">{t('Terpopuler')}</span>
           </div>
-          <span className="eyebrow text-white/50">Paling dibaca</span>
+          <span className="eyebrow text-white/50">{t('Paling dibaca')}</span>
         </div>
 
         <ol className="divide-y divide-border/60 px-5">
@@ -62,7 +64,7 @@ export async function Sidebar({ className }: SidebarProps) {
                   </h3>
                   <p className="mt-1.5 flex items-center gap-1 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
                     <Flame className="h-2.5 w-2.5 text-breaking" aria-hidden />
-                    {formatWaktuRelatif(article.publishedAt)}
+                    {formatWaktuRelatif(article.publishedAt, lang)}
                   </p>
                 </div>
               </Link>
@@ -79,9 +81,9 @@ export async function Sidebar({ className }: SidebarProps) {
         <div className="flex items-center justify-between gap-2 bg-teal px-5 py-3 text-white">
           <div className="flex items-center gap-2">
             <BookmarkPlus className="h-4 w-4 text-white/80" aria-hidden />
-            <span className="eyebrow text-white">Rekomendasi</span>
+            <span className="eyebrow text-white">{t('Rekomendasi')}</span>
           </div>
-          <span className="eyebrow text-white/50">Pilihan redaksi</span>
+          <span className="eyebrow text-white/50">{t('Pilihan redaksi')}</span>
         </div>
 
         <div className="divide-y divide-border/60 px-5">
@@ -105,7 +107,7 @@ export async function Sidebar({ className }: SidebarProps) {
                   {article.title}
                 </h3>
                 <p className="mt-1.5 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                  {formatWaktuRelatif(article.publishedAt)}
+                  {formatWaktuRelatif(article.publishedAt, lang)}
                 </p>
               </div>
             </Link>
@@ -113,36 +115,10 @@ export async function Sidebar({ className }: SidebarProps) {
         </div>
       </section>
 
-      {/* ── Newsletter ── */}
-      <section
-        className="rounded-2xl overflow-hidden shadow-card"
-        aria-labelledby="newsletter-sidebar-title"
-        style={{
-          background:
-            'linear-gradient(135deg, hsl(var(--brand)) 0%, hsl(220 85% 35%) 100%)',
-        }}
-      >
-        <div className="p-5 text-white">
-          <p className="eyebrow text-white/70">Newsletter</p>
-          <h2
-            id="newsletter-sidebar-title"
-            className="mt-2 font-serif text-xl font-black leading-tight text-white"
-          >
-            Berita di kotak masuk Anda
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-white/80">
-            Dapatkan ringkasan berita terpenting setiap pagi dari INDONEWS.
-          </p>
-          <div className="mt-4">
-            <NewsletterForm />
-          </div>
-        </div>
-      </section>
-
       {/* ── Topik populer ── */}
       <section aria-labelledby="topik-title">
         <h3 id="topik-title" className="eyebrow text-muted-foreground mb-3">
-          Topik Populer
+          {t('Topik Populer')}
         </h3>
         <div className="flex flex-wrap gap-2">
           {categories.map((cat) => (
@@ -151,12 +127,8 @@ export async function Sidebar({ className }: SidebarProps) {
               href={`/${cat.slug}`}
               className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-foreground transition-all hover:border-brand hover:text-brand hover:bg-muted/40"
             >
-              <span
-                className="h-1.5 w-1.5 rounded-full flex-shrink-0"
-                style={{ backgroundColor: cat.color }}
-                aria-hidden
-              />
-              {cat.name}
+              <CategoryIcon slug={cat.slug} className="h-3.5 w-3.5" style={{ color: cat.color }} />
+              {t(cat.name)}
             </Link>
           ))}
         </div>

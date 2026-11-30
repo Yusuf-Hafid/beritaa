@@ -11,7 +11,6 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { MarketChart, type HistoryPoint } from '@/components/market-chart';
-import { formatWaktuRelatif } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 type Market = 'nasional' | 'internasional';
@@ -50,7 +49,6 @@ interface RatesPayload {
   status: string;
   base?: string;
   total?: number;
-  updatedAt?: string | null;
   rates?: CurrencyRate[];
   message?: string;
 }
@@ -178,7 +176,6 @@ export function MarketDashboard() {
 
   const [rates, setRates] = useState<CurrencyRate[]>([]);
   const [ratesError, setRatesError] = useState<string | null>(null);
-  const [ratesUpdatedAt, setRatesUpdatedAt] = useState<string | null>(null);
   const [ratesLoading, setRatesLoading] = useState(true);
 
   const [amount, setAmount] = useState('1');
@@ -246,7 +243,6 @@ export function MarketDashboard() {
         if (!active) return;
 
         setRates(payload.rates);
-        setRatesUpdatedAt(payload.updatedAt ?? null);
       } catch (error) {
         if (!active) return;
         setRatesError(
@@ -321,7 +317,7 @@ export function MarketDashboard() {
       aria-labelledby="market-dashboard-title"
       className="overflow-hidden rounded-2xl border border-border bg-card shadow-card"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-4 py-3.5 sm:px-5 sm:py-4">
         <div className="flex items-center gap-3">
           <span
             className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/10"
@@ -339,14 +335,11 @@ export function MarketDashboard() {
             </h2>
           </div>
         </div>
-        <p className="text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
-          Yahoo Finance · ExchangeRate API
-        </p>
       </div>
 
-      <div className="grid gap-6 p-5 lg:grid-cols-12">
+      <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-12">
         {/* ── Saham ── */}
-        <div className="space-y-4 lg:col-span-7">
+        <div className="min-w-0 space-y-4 lg:col-span-7">
           <div
             role="tablist"
             aria-label="Pilih pasar saham"
@@ -408,7 +401,7 @@ export function MarketDashboard() {
                       }
                       aria-pressed={isActive}
                       className={cn(
-                        'flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors',
+                        'flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors sm:gap-3 sm:px-4',
                         isActive ? 'bg-brand/5' : 'hover:bg-muted/50',
                       )}
                     >
@@ -429,7 +422,7 @@ export function MarketDashboard() {
                         </span>
                       </span>
                       <span className="flex flex-shrink-0 flex-col items-end">
-                        <span className="text-sm font-extrabold tabular-nums text-foreground">
+                        <span className="whitespace-nowrap text-[0.8125rem] font-extrabold tabular-nums text-foreground sm:text-sm">
                           {formatStockPrice(stock.price, stock.currency)}
                         </span>
                         <span
@@ -456,12 +449,12 @@ export function MarketDashboard() {
 
           {activeStock && (
             <>
-              <div className="flex flex-wrap items-end justify-between gap-2 rounded-xl border border-border bg-muted/30 px-4 py-3">
+              <div className="flex flex-wrap items-end justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-3 sm:px-4">
                 <div>
                   <p className="eyebrow text-muted-foreground">
                     {activeStock.displaySymbol} · {activeStock.name}
                   </p>
-                  <p className="mt-1 font-serif text-2xl font-black tracking-tight text-foreground">
+                  <p className="mt-1 break-words font-serif text-xl font-black tabular-nums tracking-tight text-foreground sm:text-2xl">
                     {formatStockPrice(activeStock.price, activeStock.currency)}
                   </p>
                 </div>
@@ -493,17 +486,14 @@ export function MarketDashboard() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-border bg-background/60 p-2">
-                <div className="mb-2 flex items-center justify-between gap-2 px-2 pt-1">
+              <div className="overflow-hidden rounded-xl border border-border bg-background/60 p-1.5 sm:p-2">
+                <div className="mb-2 flex items-center gap-2 px-2 pt-1">
                   <p className="inline-flex items-center gap-1.5 text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
                     <LineChartIcon
                       className="h-3.5 w-3.5 text-brand"
                       aria-hidden
                     />
                     Grafik 30 hari
-                  </p>
-                  <p className="text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-                    {current.loading ? 'Memuat…' : 'Yahoo Finance'}
                   </p>
                 </div>
 
@@ -523,8 +513,8 @@ export function MarketDashboard() {
         </div>
 
         {/* ── Konverter mata uang ── */}
-        <div className="lg:col-span-5">
-          <div className="flex h-full flex-col rounded-xl border border-border bg-muted/30 p-4">
+        <div className="min-w-0 lg:col-span-5">
+          <div className="flex h-full min-w-0 flex-col rounded-xl border border-border bg-muted/30 p-4">
             <div className="flex items-center gap-2">
               <Banknote className="h-4 w-4 text-brand" aria-hidden />
               <p className="eyebrow text-muted-foreground">
@@ -654,7 +644,7 @@ export function MarketDashboard() {
               <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">
                 Hasil konversi
               </p>
-              <p className="mt-1 break-words font-serif text-2xl font-black tracking-tight text-foreground">
+              <p className="mt-1 break-words font-serif text-xl font-black tabular-nums tracking-tight text-foreground sm:text-2xl">
                 {converted !== null && targetCurrency
                   ? formatCurrencyAmount(converted, targetCurrency.code)
                   : '—'}
@@ -663,11 +653,6 @@ export function MarketDashboard() {
                 <p className="mt-2 text-xs text-muted-foreground">
                   1 USD ={' '}
                   {formatCurrencyAmount(targetCurrency.rate, targetCurrency.code)}
-                </p>
-              )}
-              {ratesUpdatedAt && (
-                <p className="mt-1 text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-                  Kurs diperbarui {formatWaktuRelatif(ratesUpdatedAt)}
                 </p>
               )}
             </div>

@@ -6,7 +6,10 @@ import { usePathname } from 'next/navigation';
 import { Container } from '@/components/ui/container';
 import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { SearchBar } from '@/components/shared/search-bar';
+import { LanguageSwitcher } from '@/components/shared/language-switcher';
+import { useI18n } from '@/components/providers/language-provider';
 import { mainNav } from '@/data/menu';
+import { CategoryIcon } from '@/components/ui/category-icon';
 import { MegaMenuItem } from '@/components/layout/navbar';
 import { cn } from '@/lib/utils';
 import type { Article, SearchIndexItem } from '@/lib/types';
@@ -19,10 +22,12 @@ export function Header({
   searchIndex?: SearchIndexItem[];
   megaArticles?: Record<string, Article[]>;
 }) {
+  const { t } = useI18n();
   const [activeMega, setActiveMega] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [searchZoomed, setSearchZoomed] = useState(false);
   const pathname = usePathname();
 
   useEffect(() => {
@@ -38,6 +43,7 @@ export function Header({
     setActiveMega(null);
     setMobileOpen(false);
     setSearchOpen(false);
+    setSearchZoomed(false);
   }, [pathname]);
 
   return (
@@ -60,7 +66,7 @@ export function Header({
       />
 
       <Container>
-        <div className="flex min-w-0 items-center justify-between gap-3 py-3 xl:gap-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 xl:gap-x-4">
           {/* ── Logo ── */}
           <Link
             href="/"
@@ -89,13 +95,15 @@ export function Header({
 
           {/* ── Desktop Nav ── */}
           <nav
-            className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:flex"
-            aria-label="Navigasi kategori"
+            className={cn(
+              'hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:order-3 lg:flex lg:basis-full lg:border-t lg:border-border/60 lg:pt-1'
+            )}
+            aria-label={t('Navigasi kategori')}
           >
             {mainNav.slice(1).map((item, index) => (
               <div
                 key={item.href}
-                className="relative shrink-0"
+                className="relative min-w-0 flex-1"
                 onMouseEnter={() => setActiveMega(item.href)}
                 onMouseLeave={() => setActiveMega(null)}
                 onFocus={() => setActiveMega(item.href)}
@@ -114,14 +122,15 @@ export function Header({
                   aria-expanded={activeMega === item.href}
                   aria-controls={`mega-${item.href.replace('/', '')}`}
                   className={cn(
-                    'relative block cursor-pointer whitespace-nowrap rounded-md px-2.5 py-2 text-[0.6875rem] font-extrabold uppercase tracking-[0.05em] text-muted-foreground transition-colors hover:text-brand',
+                    'relative flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-2 text-center text-[0.625rem] font-extrabold uppercase leading-tight tracking-[0.05em] text-muted-foreground transition-colors hover:text-brand xl:px-2.5 xl:text-[0.6875rem]',
                     activeMega === item.href && 'text-brand'
                   )}
                 >
-                  {item.label}
+                  <CategoryIcon slug={item.href.slice(1)} className="h-3.5 w-3.5 shrink-0" />
+                  <span className="min-w-0">{t(item.label)}</span>
                   {activeMega === item.href && (
                     <span
-                      className="absolute bottom-0 left-2.5 right-2.5 h-0.5 bg-brand rounded-full"
+                      className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-brand"
                       aria-hidden
                     />
                   )}
@@ -155,21 +164,37 @@ export function Header({
           </nav>
 
           {/* ── Right actions ── */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
             {/* Search toggle mobile */}
             <button
               type="button"
-              aria-label={searchOpen ? 'Tutup pencarian' : 'Buka pencarian'}
+              aria-label={
+                searchOpen ? t('Tutup pencarian') : t('Buka pencarian')
+              }
               aria-expanded={searchOpen}
               onClick={() => setSearchOpen((v) => !v)}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand sm:hidden lg:flex xl:hidden"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand sm:hidden"
             >
               <Search size={18} />
             </button>
 
-            {/* Search desktop */}
-            <div className="hidden w-44 shrink-0 sm:block lg:hidden xl:block xl:w-40">
-              <SearchBar items={searchIndex} compact={false} />
+            {/* Language picker + search desktop (picker sits left of the field) */}
+            <div className="hidden min-w-0 flex-1 items-center justify-end gap-2 sm:flex">
+              <LanguageSwitcher />
+              <div
+                className={cn(
+                  'w-32 shrink-0 transition-[width] duration-200 sm:w-40 lg:w-48 xl:w-56',
+                  searchZoomed && 'w-56 sm:w-64 lg:w-72 xl:w-[26rem]'
+                )}
+              >
+                <SearchBar
+                  items={searchIndex}
+                  compact={false}
+                  expandOnDesktop
+                  onZoomChange={setSearchZoomed}
+                  dropdownClassName="lg:top-[calc(100%+3rem)]"
+                />
+              </div>
             </div>
 
             <ThemeSwitcher />
@@ -177,9 +202,9 @@ export function Header({
             {/* Subscribe CTA */}
             <Link
               href="/langganan"
-              className="hidden cursor-pointer whitespace-nowrap xl:inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-all duration-200 hover:bg-brand-dark hover:shadow-glow-brand"
+              className="hidden cursor-pointer whitespace-nowrap items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-all duration-200 hover:bg-brand-dark hover:shadow-glow-brand lg:inline-flex"
             >
-              Langganan
+              {t('Langganan')}
             </Link>
 
             {/* Mobile menu toggle */}
@@ -198,7 +223,12 @@ export function Header({
         {/* Mobile search */}
         {searchOpen && (
           <div className="pb-3 sm:hidden lg:block xl:hidden animate-slide-up">
-            <SearchBar items={searchIndex} autoFocus />
+            <div className="flex items-center gap-2">
+              <LanguageSwitcher />
+              <div className="min-w-0 flex-1">
+                <SearchBar items={searchIndex} autoFocus />
+              </div>
+            </div>
           </div>
         )}
       </Container>
@@ -207,34 +237,28 @@ export function Header({
       {mobileOpen && (
         <div className="glass border-t border-border lg:hidden animate-slide-up">
           <Container>
-            <nav aria-label="Navigasi mobile" className="py-4">
+            <nav aria-label={t('Navigasi mobile')} className="py-4">
               <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4">
                 {mainNav.map((item) => (
                   <li key={item.href}>
                     <Link
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
-                      className="flex cursor-pointer items-center justify-center rounded-lg px-3 py-2.5 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-muted-foreground transition-colors hover:bg-muted hover:text-brand"
+                      className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-muted-foreground transition-colors hover:bg-muted hover:text-brand"
                     >
-                      {item.label}
+                      <CategoryIcon slug={item.href.slice(1)} className="h-3.5 w-3.5" />
+                      {t(item.label)}
                     </Link>
                   </li>
                 ))}
               </ul>
-              <div className="mt-4 border-t border-border pt-4 flex gap-2">
+              <div className="mt-4 border-t border-border pt-4">
                 <Link
                   href="/langganan"
                   onClick={() => setMobileOpen(false)}
-                  className="flex-1 cursor-pointer rounded-full bg-brand py-2.5 text-center text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white hover:bg-brand-dark transition-colors"
+                  className="block w-full cursor-pointer rounded-full bg-brand py-2.5 text-center text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-colors hover:bg-brand-dark"
                 >
-                  Langganan
-                </Link>
-                <Link
-                  href="/newsletter"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex-1 cursor-pointer rounded-full border border-border py-2.5 text-center text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-foreground hover:bg-muted transition-colors"
-                >
-                  Newsletter
+                  {t('Langganan')}
                 </Link>
               </div>
             </nav>
@@ -248,15 +272,16 @@ export function Header({
           <Container>
             <ul
               className="scrollbar-hide flex items-center gap-0.5 overflow-x-auto py-1"
-              aria-label="Navigasi kategori mobile"
+              aria-label={t('Navigasi kategori')}
             >
               {mainNav.map((item) => (
                 <li key={item.href} className="flex-shrink-0">
                   <Link
                     href={item.href}
-                    className="block cursor-pointer whitespace-nowrap px-3 py-1.5 text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-muted-foreground transition-colors hover:text-brand"
+                    className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-muted-foreground transition-colors hover:text-brand"
                   >
-                    {item.label}
+                    <CategoryIcon slug={item.href.slice(1)} className="h-3 w-3" />
+                    {t(item.label)}
                   </Link>
                 </li>
               ))}

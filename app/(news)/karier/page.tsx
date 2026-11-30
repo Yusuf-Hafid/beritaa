@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ArrowRight, Clock3, MapPin, Send, Sparkles } from 'lucide-react';
+import { ArrowRight, Clock3, MapPin, Send } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 
@@ -111,8 +111,7 @@ export default function KarierPage() {
                 key={benefit.title}
                 className="rounded-2xl border border-border bg-card p-5 shadow-card"
               >
-                <Sparkles className="h-4 w-4 text-brand" aria-hidden />
-                <h3 className="mt-3 font-serif text-base font-bold text-foreground">
+                <h3 className="font-serif text-base font-bold text-foreground">
                   {benefit.title}
                 </h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">

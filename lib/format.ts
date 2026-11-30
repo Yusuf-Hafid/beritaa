@@ -1,32 +1,56 @@
-import { format } from 'date-fns';
-import { id as localeId } from 'date-fns/locale';
+import { languageLocale } from '@/lib/i18n/languages';
 
-export function formatTanggal(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  return format(d, 'EEEE, d MMMM yyyy', { locale: localeId });
+/**
+ * Format tanggal/waktu mengikuti bahasa tampilan yang dipilih.
+ * `lang` default `id` agar pemanggil lama tetap berperilaku sama.
+ */
+
+function toDate(date: string | Date): Date {
+  return typeof date === 'string' ? new Date(date) : date;
 }
 
-export function formatTanggalSingkat(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  return format(d, 'd MMM yyyy', { locale: localeId });
+export function formatTanggal(date: string | Date, lang = 'id'): string {
+  return new Intl.DateTimeFormat(languageLocale(lang), {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(toDate(date));
 }
 
-export function formatJam(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  return format(d, 'HH:mm', { locale: localeId }) + ' WIB';
+export function formatTanggalSingkat(date: string | Date, lang = 'id'): string {
+  return new Intl.DateTimeFormat(languageLocale(lang), {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(toDate(date));
 }
 
-export function formatWaktuRelatif(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
+export function formatJam(date: string | Date, lang = 'id'): string {
+  const time = new Intl.DateTimeFormat(languageLocale(lang), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(toDate(date));
+
+  return lang === 'id' ? `${time} WIB` : time;
+}
+
+export function formatWaktuRelatif(date: string | Date, lang = 'id'): string {
+  const value = toDate(date);
+  const diffMin = Math.floor((Date.now() - value.getTime()) / 60000);
   const diffJam = Math.floor(diffMin / 60);
   const diffHari = Math.floor(diffJam / 24);
+  const relative = new Intl.RelativeTimeFormat(languageLocale(lang), {
+    numeric: 'auto',
+  });
 
-  if (diffMin < 1) return 'Baru saja';
-  if (diffMin < 60) return `${diffMin} menit lalu`;
-  if (diffJam < 24) return `${diffJam} jam lalu`;
-  if (diffHari < 7) return `${diffHari} hari lalu`;
-  return formatTanggalSingkat(d);
+  if (diffMin < 1) {
+    return lang === 'id' ? 'Baru saja' : relative.format(0, 'second');
+  }
+  if (diffMin < 60) return relative.format(-diffMin, 'minute');
+  if (diffJam < 24) return relative.format(-diffJam, 'hour');
+  if (diffHari < 7) return relative.format(-diffHari, 'day');
+
+  return formatTanggalSingkat(value, lang);
 }

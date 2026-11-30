@@ -6,15 +6,10 @@ import Link from 'next/link';
 import { CalendarDays, Clock } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { formatTanggal, formatJam } from '@/lib/format';
-
-const topLinks = [
-  { label: 'Langganan', href: '/langganan' },
-  { label: 'Newsletter', href: '/newsletter' },
-  { label: 'Kontak Redaksi', href: '/kontak' },
-  { label: 'Tentang Kami', href: '/tentang-kami' },
-];
+import { useI18n } from '@/components/providers/language-provider';
 
 export function TopBar() {
+  const { lang } = useI18n();
   const [now, setNow] = useState<Date | null>(null);
   const pathname = usePathname();
 
@@ -32,11 +27,11 @@ export function TopBar() {
           <div className="flex items-center gap-4">
             <span className="hidden items-center gap-1.5 sm:flex text-muted-foreground">
               <CalendarDays className="h-3 w-3 text-brand" aria-hidden />
-              {now ? formatTanggal(now) : '\u00A0'}
+              {now ? formatTanggal(now, lang) : '\u00A0'}
             </span>
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <Clock className="h-3 w-3 text-brand" aria-hidden />
-              {now ? formatJam(now) : '\u00A0'}
+              {now ? formatJam(now, lang) : '\u00A0'}
             </span>
           </div>
 
@@ -58,19 +53,6 @@ export function TopBar() {
               className="h-full w-full object-cover"
             />
           </Link>
-
-          {/* Right: utility links */}
-          <nav className="hidden items-center gap-4 sm:flex" aria-label="Tautan layanan">
-            {topLinks.map((link) => (
-              <Link
-                key={link.label}
-                href={link.href}
-                className="text-muted-foreground transition-colors hover:text-brand"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
         </div>
       </Container>
     </div>

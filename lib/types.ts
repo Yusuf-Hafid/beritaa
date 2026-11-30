@@ -41,6 +41,8 @@ export interface Article {
   sourceUrl?: string;
   /** Nama penerbit asal berita. */
   sourceName?: string;
+  /** Bahasa isi artikel saat ini (ISO 639-1). */
+  contentLanguage?: string;
 }
 
 export interface ArticleContent {

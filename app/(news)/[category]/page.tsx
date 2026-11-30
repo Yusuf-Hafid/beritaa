@@ -8,6 +8,7 @@ import { Sidebar } from '@/components/news/sidebar';
 import { Pagination } from '@/components/news/pagination';
 import { getCategory, categories } from '@/data/categories';
 import { getArticlesByCategory } from '@/lib/get-articles';
+import { getServerI18n } from '@/lib/i18n/server';
 import { cn } from '@/lib/utils';
 import type { CategorySlug } from '@/lib/types';
 
@@ -44,10 +45,11 @@ const subTopikMap: Record<string, string[]> = {
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { category: categorySlug } = await params;
+  const { lang, t } = await getServerI18n();
   const category = getCategory(categorySlug);
   if (!category) notFound();
 
-  const categoryArticles = await getArticlesByCategory(category.slug);
+  const categoryArticles = await getArticlesByCategory(category.slug, lang);
   const subTopiks = subTopikMap[categorySlug] ?? [];
 
   return (
@@ -70,17 +72,17 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         />
 
         <Container>
-          <Breadcrumb items={[{ label: category.name }]} />
+          <Breadcrumb items={[{ label: t(category.name) }]} />
           <div className="relative pb-10 pt-2">
             {/* Category label */}
-            <p className="eyebrow text-white/70">Kategori Berita</p>
+            <p className="eyebrow text-white/70">{t('Kategori Berita')}</p>
 
             {/* Category name */}
             <h1 className="mt-2 font-serif text-display font-black tracking-tight text-white">
-              {category.name}
+              {t(category.name)}
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/80">
-              {category.description}
+              {t(category.description)}
             </p>
 
             {/* Sub-topic pills */}
@@ -88,7 +90,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
               <div
                 className="mt-6 flex flex-wrap gap-2"
                 role="list"
-                aria-label="Filter sub-topik"
+                aria-label={t('Filter sub-topik')}
               >
                 {subTopiks.map((topik, idx) => (
                   <Link
@@ -119,7 +121,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
             {categoryArticles.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border p-16 text-center">
                 <p className="text-muted-foreground">
-                  Belum ada artikel di kategori ini. Silakan kembali nanti.
+                  {t('Belum ada artikel di kategori ini. Silakan kembali nanti.')}
                 </p>
               </div>
             ) : (

@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { Facebook, Instagram, Twitter, Youtube, Rss, Mail, ArrowUpRight } from 'lucide-react';
+import { Facebook, Instagram, Twitter, Youtube, Rss, ArrowUpRight } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { footerLinkGroups } from '@/data/menu';
 import { categories } from '@/data/categories';
+import { useI18n } from '@/components/providers/language-provider';
 
 const socialLinks = [
   { label: 'Facebook', href: '#', icon: Facebook },
@@ -15,6 +16,7 @@ const socialLinks = [
 ];
 
 export function Footer() {
+  const { t } = useI18n();
   const year = new Date().getFullYear();
 
   return (
@@ -52,7 +54,7 @@ export function Footer() {
             </Link>
 
             <p className="mt-5 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              Portal berita terkini Indonesia yang menyajikan liputan mendalam, akurat, dan terpercaya — dari Sabang sampai Merauke.
+              {t('Portal berita terkini Indonesia yang menyajikan liputan mendalam, akurat, dan terpercaya dari Sabang sampai Merauke.')}
             </p>
 
             {/* Social links */}
@@ -72,39 +74,13 @@ export function Footer() {
               })}
             </div>
 
-            {/* Newsletter mini */}
-            <div className="mt-6">
-              <p className="text-[0.625rem] font-bold uppercase tracking-[0.18em] text-muted-foreground mb-2">
-                Langganan Newsletter
-              </p>
-              <form className="flex gap-2 max-w-sm" onSubmit={(e) => e.preventDefault()}>
-                <div className="relative flex-1">
-                  <Mail
-                    className="absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden
-                  />
-                  <input
-                    type="email"
-                    placeholder="email@anda.com"
-                    aria-label="Alamat email untuk newsletter"
-                    className="w-full rounded-full bg-muted py-2.5 pl-9 pr-4 text-xs text-foreground placeholder:text-muted-foreground ring-1 ring-border outline-none focus:ring-2 focus:ring-brand transition-all"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="rounded-full bg-brand px-4 py-2.5 text-xs font-extrabold uppercase tracking-[0.1em] text-brand-foreground hover:bg-brand-dark transition-colors shadow-sm"
-                >
-                  Ikut
-                </button>
-              </form>
-            </div>
           </div>
 
           {/* Link groups */}
           {footerLinkGroups.map((group) => (
             <div key={group.title}>
               <h3 className="text-[0.625rem] font-extrabold uppercase tracking-[0.18em] text-muted-foreground mb-4">
-                {group.title}
+                {t(group.title)}
               </h3>
               <ul className="space-y-2.5">
                 {group.links.map((link) => (
@@ -113,7 +89,7 @@ export function Footer() {
                       href={link.href}
                       className="group inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-brand"
                     >
-                      {link.label}
+                      {t(link.label)}
                       <ArrowUpRight
                         className="h-2.5 w-2.5 opacity-0 transition-all duration-200 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                         aria-hidden
@@ -128,7 +104,7 @@ export function Footer() {
           {/* Categories column */}
           <div>
             <h3 className="text-[0.625rem] font-extrabold uppercase tracking-[0.18em] text-muted-foreground mb-4">
-              Topik
+              {t('Topik')}
             </h3>
             <ul className="flex flex-wrap gap-2">
               {categories.slice(0, 6).map((cat) => (
@@ -137,7 +113,7 @@ export function Footer() {
                     href={`/${cat.slug}`}
                     className="inline-block rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-brand hover:text-brand"
                   >
-                    {cat.name}
+                    {t(cat.name)}
                   </Link>
                 </li>
               ))}
@@ -156,17 +132,17 @@ export function Footer() {
                 className="h-full w-full object-cover"
               />
             </span>
-            <span>Media. Hak cipta dilindungi undang-undang.</span>
+            <span>{t('Media. Hak cipta dilindungi undang-undang.')}</span>
           </p>
           <div className="flex items-center gap-5">
             <a href="#" className="transition-colors hover:text-brand">
-              Kebijakan Privasi
+              {t('Kebijakan Privasi')}
             </a>
             <a href="#" className="transition-colors hover:text-brand">
-              Syarat &amp; Ketentuan
+              {t('Syarat & Ketentuan')}
             </a>
             <Link href="/pedoman-media" className="transition-colors hover:text-brand">
-              Pedoman Media Siber
+              {t('Pedoman Media Siber')}
             </Link>
           </div>
         </div>

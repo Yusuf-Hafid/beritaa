@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CategoryBadge } from '@/components/ui/category-badge';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/components/providers/language-provider';
 
 const AUTOPLAY_INTERVAL = 5000;
 const TOUCH_RESUME_DELAY = 4000;
@@ -28,6 +29,7 @@ interface EconomySliderProps {
 }
 
 export function EconomySlider({ slides, className }: EconomySliderProps) {
+  const { t } = useI18n();
   const [activeIndex, setActiveIndex] = useState(0);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [autoplayPaused, setAutoplayPaused] = useState(false);
@@ -103,9 +105,36 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
     }
   };
 
+  /**
+   * Android memicu event mouse sintetis saat layar disentuh, sehingga hover
+   * mouse dan fokus tombol bisa menjeda autoplay selamanya. Jeda hanya
+   * dilakukan untuk mouse sungguhan atau fokus keyboard (:focus-visible).
+   */
+  const handlePointerEnter = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse') setAutoplayPaused(true);
+  };
+
+  const handlePointerLeave = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse') setAutoplayPaused(false);
+  };
+
+  const handleFocusCapture = (event: React.FocusEvent<HTMLElement>) => {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.matches(':focus-visible')
+    ) {
+      setAutoplayPaused(true);
+    }
+  };
+
+  const handleBlurCapture = () => setAutoplayPaused(false);
+
   const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     touchStartX.current = event.touches[0]?.clientX ?? null;
     setAutoplayPaused(true);
+    // Jaring pengaman: bila touchend/touchcancel tidak terkirim, autoplay
+    // tetap pulih sendiri.
+    resumeAutoplayLater();
   };
 
   const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
@@ -130,10 +159,10 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
       className={cn('slider border border-border/80', className)}
       aria-labelledby="breaking-ekonomi-title"
       data-direction={direction}
-      onMouseEnter={() => setAutoplayPaused(true)}
-      onMouseLeave={() => setAutoplayPaused(false)}
-      onFocusCapture={() => setAutoplayPaused(true)}
-      onBlurCapture={() => setAutoplayPaused(false)}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+      onFocusCapture={handleFocusCapture}
+      onBlurCapture={handleBlurCapture}
     >
       <div className="border-b border-white/10 px-5 py-5 sm:px-7 sm:py-6 lg:px-9 bg-black/20">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -202,6 +231,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
         onTouchEnd={handleTouchEnd}
         onTouchCancel={() => {
           touchStartX.current = null;
+          resumeAutoplayLater();
         }}
       >
         <div className="slider__track h-full">
@@ -269,9 +299,11 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
                         </p>
 
                         <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-kicker font-extrabold uppercase text-white/75">
-                          <span>{slide.readTime} menit baca</span>
+                          <span>
+                            {slide.readTime} {t('mnt baca')}
+                          </span>
                           <span className="ml-auto hidden items-center gap-1.5 text-white transition-colors group-hover/slide:text-brand-light sm:inline-flex">
-                            Baca selengkapnya
+                            {t('Baca selengkapnya')}
                             <ArrowRight
                               className="h-3.5 w-3.5 transition-transform duration-300 ease-editorial group-hover/slide:translate-x-1"
                               aria-hidden
@@ -292,7 +324,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
         <div
           className="flex items-center gap-2"
           role="group"
-          aria-label="Pilih slide Breaking Ekonomi"
+          aria-label={t('Pilih slide ekonomi')}
         >
           {slides.map((slide, index) => (
             <button
@@ -319,7 +351,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
           href="/ekonomi"
           className="group inline-flex items-center gap-1.5 text-kicker font-extrabold uppercase text-white/80 transition-colors hover:text-white"
         >
-          Semua ekonomi
+          {t('Semua ekonomi')}
           <ArrowRight
             className="h-3.5 w-3.5 transition-transform duration-300 ease-editorial group-hover:translate-x-1"
             aria-hidden
@@ -328,7 +360,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
       </div>
 
       <p className="sr-only" aria-live="polite">
-        Slide {activeIndex + 1} dari {total}: {active.title}
+        {t('Slide')} {activeIndex + 1} {t('dari')} {total}: {active.title}
       </p>
     </section>
   );

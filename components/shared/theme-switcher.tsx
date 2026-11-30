@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { useTheme } from 'next-themes';
 import { Sun, Moon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/components/providers/language-provider';
 
 type ThemeName = 'light' | 'dark';
 
@@ -39,6 +40,7 @@ function applyThemeToDom(theme: ThemeName) {
 }
 
 export function ThemeSwitcher({ className, variant = 'icon' }: ThemeSwitcherProps) {
+  const { t } = useI18n();
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   // Optimistic value so the icon / label flip on the very first frame.
@@ -151,7 +153,7 @@ export function ThemeSwitcher({ className, variant = 'icon' }: ThemeSwitcherProp
     return (
       <button
         type="button"
-        aria-label="Memuat tombol tema"
+        aria-label={t('Memuat tombol tema')}
         disabled
         className={cn(
           'inline-flex h-9 w-9 items-center justify-center rounded-full p-2 text-muted-foreground opacity-50',
@@ -167,8 +169,8 @@ export function ThemeSwitcher({ className, variant = 'icon' }: ThemeSwitcherProp
     <button
       type="button"
       onClick={handleToggle}
-      aria-label={isDark ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
-      title={isDark ? 'Beralih ke mode terang' : 'Beralih ke mode gelap'}
+      aria-label={isDark ? t('Beralih ke mode terang') : t('Beralih ke mode gelap')}
+      title={isDark ? t('Beralih ke mode terang') : t('Beralih ke mode gelap')}
       className={cn(
         'group relative inline-flex items-center gap-2 rounded-full p-2 text-foreground transition-[background-color,color] duration-200 hover:bg-muted hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
         className
@@ -197,7 +199,7 @@ export function ThemeSwitcher({ className, variant = 'icon' }: ThemeSwitcherProp
 
       {variant === 'label' && (
         <span className="text-xs font-bold uppercase tracking-wider text-foreground">
-          {isDark ? 'Gelap' : 'Terang'}
+          {isDark ? t('Gelap') : t('Terang')}
         </span>
       )}
     </button>

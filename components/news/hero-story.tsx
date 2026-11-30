@@ -1,9 +1,12 @@
+'use client';
+
 import Link from 'next/link';
 import { ArticleCard } from '@/components/news/article-card';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { formatWaktuRelatif } from '@/lib/format';
+import { RelativeTime } from '@/components/shared/relative-time';
 import { cn } from '@/lib/utils';
 import type { Article } from '@/lib/types';
+import { useI18n } from '@/components/providers/language-provider';
 
 interface HeroStoryProps {
   lead: Article;
@@ -18,8 +21,13 @@ export function HeroStory({
   stripStories,
   className,
 }: HeroStoryProps) {
+  const { t, lang } = useI18n();
+
   return (
-    <section className={cn('space-y-8', className)} aria-label="Berita utama">
+    <section
+      className={cn('space-y-8', className)}
+      aria-label={t('Berita utama')}
+    >
       {/* ── Hero grid: Lead (large) + Sub-stories (sidebar) ── */}
       <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
         {/* Lead story - full overlay card */}
@@ -39,10 +47,10 @@ export function HeroStory({
                 >
                   <span className="text-[0.5rem] font-black text-white">▶</span>
                 </span>
-                <p className="eyebrow text-brand">Terbaru</p>
+                <p className="eyebrow text-brand">{t('Terbaru')}</p>
               </div>
               <span className="text-kicker font-extrabold uppercase text-muted-foreground">
-                {subStories.length} berita
+                {subStories.length} {t('berita')}
               </span>
             </div>
 
@@ -83,7 +91,7 @@ export function HeroStory({
               href="/"
               className="mt-5 flex items-center justify-center gap-1.5 rounded-full border border-border py-2.5 text-[0.625rem] font-extrabold uppercase tracking-[0.14em] text-foreground transition-all hover:border-brand hover:text-brand hover:bg-muted/40"
             >
-              Lihat semua berita terbaru →
+              {t('Lihat semua berita terbaru')} →
             </Link>
           </div>
         </div>
@@ -111,7 +119,7 @@ export function HeroStory({
                 {article.excerpt}
               </p>
               <p className="mt-3 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                {formatWaktuRelatif(article.publishedAt)}
+                <RelativeTime date={article.publishedAt} lang={lang} />
               </p>
             </Link>
           </article>

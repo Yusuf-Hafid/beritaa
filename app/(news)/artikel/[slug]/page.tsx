@@ -12,6 +12,7 @@ import { RelatedNews } from '@/components/news/related-news';
 import { Sidebar } from '@/components/news/sidebar';
 import { getCategory } from '@/data/categories';
 import { getArticleBySlug, getRelatedArticles } from '@/lib/get-articles';
+import { getServerI18n } from '@/lib/i18n/server';
 import { formatTanggal } from '@/lib/format';
 
 interface ArticlePageProps {
@@ -38,11 +39,12 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug } = await params;
-  const article = await getArticleBySlug(slug);
+  const { lang, t } = await getServerI18n();
+  const article = await getArticleBySlug(slug, lang);
   if (!article) notFound();
 
   const category = getCategory(article.category);
-  const related = await getRelatedArticles(article, 4);
+  const related = await getRelatedArticles(article, 4, lang);
 
   return (
     <>
@@ -51,7 +53,10 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         <Container>
           <Breadcrumb
             items={[
-              { label: category?.name ?? 'Kategori', href: `/${article.category}` },
+              {
+                label: t(category?.name ?? 'Kategori'),
+                href: `/${article.category}`,
+              },
               { label: article.title.length > 55 ? article.title.slice(0, 55) + '…' : article.title },
             ]}
           />
@@ -86,12 +91,12 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
             >
               <span className="flex items-center gap-1.5">
                 <CalendarDays className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden />
-                <span className="sr-only">Terbit: </span>
-                {formatTanggal(article.publishedAt)}
+                <span className="sr-only">{t('Terbit:')}</span>
+                {formatTanggal(article.publishedAt, lang)}
               </span>
               <span className="flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden />
-                {article.readTime} mnt baca
+                {article.readTime} {t('mnt baca')}
               </span>
             </div>
           </div>
@@ -132,7 +137,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">
                     <Tag className="h-3.5 w-3.5" aria-hidden />
-                    Tag:
+                    {t('Tag:')}
                   </span>
                   {article.tags.map((tag) => (
                     <Link

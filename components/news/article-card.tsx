@@ -1,7 +1,10 @@
+'use client';
+
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { formatWaktuRelatif } from '@/lib/format';
+import { RelativeTime } from '@/components/shared/relative-time';
+import { useI18n } from '@/components/providers/language-provider';
 import type { Article } from '@/lib/types';
 import { MediaThumbnail } from './media-thumbnail';
 
@@ -55,6 +58,8 @@ function MetaInfo({
   showReadTime?: boolean;
   light?: boolean;
 }) {
+  const { t, lang } = useI18n();
+
   return (
     <div
       className={cn(
@@ -70,13 +75,13 @@ function MetaInfo({
           </span>
         </>
       )}
-      <span>{formatWaktuRelatif(article.publishedAt)}</span>
+      <RelativeTime date={article.publishedAt} lang={lang} />
       {showReadTime && (
         <>
           <span aria-hidden className={light ? 'text-white/60' : 'text-border'}>
             ·
           </span>
-          <span>{article.readTime} mnt baca</span>
+          <span>{article.readTime} {t('mnt baca')}</span>
         </>
       )}
     </div>
@@ -84,13 +89,15 @@ function MetaInfo({
 }
 
 function BreakingBadge() {
+  const { t } = useI18n();
+
   return (
     <span className="badge-breaking absolute left-3 top-3 z-20 shadow-md">
       <span
         className="h-1.5 w-1.5 rounded-full bg-white animate-dot-pulse"
         aria-hidden
       />
-      Breaking
+      {t('Breaking')}
     </span>
   );
 }
@@ -235,6 +242,8 @@ function CompactCard({
   rank?: number;
   className?: string;
 }) {
+  const { lang } = useI18n();
+
   return (
     <article className={cn('group', className)}>
       <Link
@@ -265,7 +274,7 @@ function CompactCard({
             {article.title}
           </h4>
           <p className="mt-1.5 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            {formatWaktuRelatif(article.publishedAt)}
+            <RelativeTime date={article.publishedAt} lang={lang} />
           </p>
         </div>
       </Link>
@@ -331,6 +340,8 @@ function FeaturedCard({
   priority: boolean;
   className?: string;
 }) {
+  const { lang } = useI18n();
+
   return (
     <article
       className={cn(
@@ -359,7 +370,7 @@ function FeaturedCard({
             {article.title}
           </h3>
           <p className="mt-2 text-[0.625rem] font-bold uppercase tracking-[0.12em] text-white/70">
-            {formatWaktuRelatif(article.publishedAt)}
+            <RelativeTime date={article.publishedAt} lang={lang} />
           </p>
         </div>
       </Link>

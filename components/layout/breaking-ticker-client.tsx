@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Zap } from 'lucide-react';
 import { Container } from '@/components/ui/container';
+import { useI18n } from '@/components/providers/language-provider';
 
 interface TickerItem {
   id: string;
@@ -15,13 +16,14 @@ interface BreakingTickerClientProps {
 }
 
 export function BreakingTickerClient({ items }: BreakingTickerClientProps) {
+  const { t } = useI18n();
   const loop = [...items, ...items, ...items];
 
   return (
     <div
       className="border-b border-border bg-ink text-paper"
       role="region"
-      aria-label="Berita breaking"
+      aria-label={t('Berita breaking')}
     >
       <Container>
         <div className="flex items-center gap-3 py-2">
@@ -31,7 +33,7 @@ export function BreakingTickerClient({ items }: BreakingTickerClientProps) {
               aria-hidden
             />
             <Zap className="h-3 w-3" aria-hidden />
-            <span>Breaking</span>
+            <span>{t('Breaking')}</span>
           </div>
 
           <div className="ticker-viewport relative flex-1 overflow-hidden">

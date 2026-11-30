@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { categories } from '@/data/categories';
 import { getNewsFeed, NEWS_REVALIDATE } from '@/lib/gnews';
+import { DEFAULT_LANGUAGE, isSupportedLanguage } from '@/lib/i18n/languages';
 import type { CategorySlug } from '@/lib/types';
 
 export const revalidate = 600;
@@ -19,6 +20,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const category = searchParams.get('category');
   const q = searchParams.get('q')?.trim() || undefined;
+  const requestedLang = searchParams.get('lang') ?? DEFAULT_LANGUAGE;
+  const lang = isSupportedLanguage(requestedLang)
+    ? requestedLang
+    : DEFAULT_LANGUAGE;
 
   if (category && !VALID_CATEGORIES.has(category)) {
     return NextResponse.json(
@@ -34,6 +39,7 @@ export async function GET(request: Request) {
   const { articles, nextPage } = await getNewsFeed({
     category: (category as CategorySlug | null) ?? undefined,
     q,
+    lang,
   });
 
   return NextResponse.json(
@@ -41,6 +47,7 @@ export async function GET(request: Request) {
       status: 'success',
       category: category ?? null,
       query: q ?? null,
+      lang,
       total: articles.length,
       nextPage,
       articles,

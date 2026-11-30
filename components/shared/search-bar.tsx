@@ -1,14 +1,16 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getCategory } from '@/data/categories';
-import { formatWaktuRelatif } from '@/lib/format';
+import { RelativeTime } from '@/components/shared/relative-time';
 import type { SearchIndexItem } from '@/lib/types';
+import { useI18n } from '@/components/providers/language-provider';
 
 /** Lowercase, strip diacritics, and collapse whitespace so comparisons are stable. */
 const normalize = (value: string) =>
@@ -31,6 +33,11 @@ interface SearchBarProps extends React.InputHTMLAttributes<HTMLInputElement> {
   onClear?: () => void;
   compact?: boolean;
   maxResults?: number;
+  /** Header desktop instance: the wrapper widens on focus (picker keeps its space). */
+  expandOnDesktop?: boolean;
+  /** Reports the focus-zoom state so the header can free room for the wider field. */
+  onZoomChange?: (zoomed: boolean) => void;
+  dropdownClassName?: string;
 }
 
 export function SearchBar({
@@ -38,18 +45,31 @@ export function SearchBar({
   compact,
   className,
   maxResults = 6,
+  expandOnDesktop,
+  onZoomChange,
+  dropdownClassName,
   onChange,
   onKeyDown,
   onFocus,
   ...props
 }: SearchBarProps) {
   const router = useRouter();
+  const { t, lang } = useI18n();
   const listId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  // Focus zoom: while active, a black translucent backdrop dims the page.
+  const [zoomed, setZoomed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
+
+  // If the field unmounts while zoomed (e.g. the mobile panel closes), release
+  // the header state so the layout returns to normal.
+  useEffect(() => () => onZoomChange?.(false), [onZoomChange]);
 
   const keyword = normalize(query);
 
@@ -71,9 +91,24 @@ export function SearchBar({
 
   const isOpen = open && items.length > 0;
 
-  // Close the dropdown when clicking outside of the search field.
+  /**
+   * Leaving the zoom is deliberate: only a click on the backdrop, Escape, or
+   * picking a result (which navigates away) brings the page back to normal.
+   */
+  const close = () => {
+    setOpen(false);
+    setActiveIndex(-1);
+    if (zoomed) {
+      setZoomed(false);
+      onZoomChange?.(false);
+      inputRef.current?.blur();
+    }
+  };
+
+  // Close the dropdown when clicking outside the field while it is not zoomed.
+  // When zoomed, the backdrop below is the only dismissal surface.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || zoomed) return;
     const handlePointerDown = (event: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
@@ -81,12 +116,7 @@ export function SearchBar({
     };
     document.addEventListener('pointerdown', handlePointerDown);
     return () => document.removeEventListener('pointerdown', handlePointerDown);
-  }, [isOpen]);
-
-  const close = () => {
-    setOpen(false);
-    setActiveIndex(-1);
-  };
+  }, [isOpen, zoomed]);
 
   return (
     <div
@@ -94,14 +124,25 @@ export function SearchBar({
       className={cn(
         'relative flex items-center',
         compact ? 'w-10' : 'w-full',
-        // Hanya kotak pencarian di header desktop (xl ke atas): saat fokus,
-        // input melebar ke kiri agar lebih mudah dibaca di layar laptop.
-        // Panel pencarian mobile berlebar penuh, jadi sengaja tidak ikut.
-        !compact &&
-          'xl:transition-all xl:duration-200 xl:focus-within:z-50 xl:focus-within:w-[calc(100%_+_3rem)] xl:focus-within:-ml-12',
+        // The header wrapper owns the widened width; this only animates it.
+        !compact && expandOnDesktop && 'xl:transition-[width] xl:duration-200',
+        zoomed && 'z-50',
         className,
       )}
     >
+      {/* Black translucent backdrop around the focused field: above page content,
+          below the field and the results dropdown. */}
+      {mounted &&
+        zoomed &&
+        createPortal(
+          <div
+            aria-hidden
+            onPointerDown={close}
+            className="fixed inset-0 z-40 bg-black/50"
+          />,
+          document.body,
+        )}
+
       <Search
         className={cn(
           'pointer-events-none absolute left-3 h-4 w-4 text-muted-foreground transition-opacity',
@@ -114,8 +155,8 @@ export function SearchBar({
         type="search"
         value={query}
         autoComplete="off"
-        placeholder={compact ? '' : 'Cari berita...'}
-        aria-label="Cari berita"
+        placeholder={compact ? '' : t('Cari berita...')}
+        aria-label={t('Cari berita')}
         role="combobox"
         aria-expanded={isOpen}
         aria-controls={listId}
@@ -132,11 +173,13 @@ export function SearchBar({
         }}
         onFocus={(event) => {
           setOpen(true);
+          setZoomed(true);
+          onZoomChange?.(true);
           onFocus?.(event);
         }}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
-            if (isOpen) event.preventDefault();
+            if (isOpen || zoomed) event.preventDefault();
             close();
           } else if (event.key === 'ArrowDown' && results.length > 0) {
             event.preventDefault();
@@ -167,13 +210,14 @@ export function SearchBar({
           className={cn(
             'absolute left-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border bg-card shadow-lift animate-slide-up',
             compact ? 'w-72' : 'right-0',
+            dropdownClassName,
           )}
         >
           {results.length > 0 ? (
             <ul
               id={listId}
               role="listbox"
-              aria-label={keyword ? 'Hasil pencarian' : 'Semua berita'}
+              aria-label={keyword ? t('Hasil pencarian') : t('Semua berita')}
               className="max-h-[22rem] overflow-y-auto py-1"
             >
               {results.map((item, index) => {
@@ -208,11 +252,11 @@ export function SearchBar({
                               className="text-[0.5rem] font-extrabold uppercase tracking-[0.14em]"
                               style={{ color: category.color }}
                             >
-                              {category.name}
+                              {t(category.name)}
                             </span>
                           )}
                           <span className="text-[0.5rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-                            {formatWaktuRelatif(item.publishedAt)}
+                            <RelativeTime date={item.publishedAt} lang={lang} />
                           </span>
                         </span>
                         <span className="mt-0.5 block line-clamp-2 font-serif text-sm font-bold leading-snug text-foreground">
@@ -228,11 +272,11 @@ export function SearchBar({
             <p className="px-4 py-5 text-xs leading-relaxed text-muted-foreground">
               {keyword ? (
                 <>
-                  Tidak ada berita yang cocok dengan{' '}
+                  {t('Tidak ada berita yang cocok dengan')}{' '}
                   <span className="font-semibold text-foreground">“{query.trim()}”</span>.
                 </>
               ) : (
-                'Belum ada berita untuk ditampilkan.'
+                t('Belum ada berita untuk ditampilkan.')
               )}
             </p>
           )}

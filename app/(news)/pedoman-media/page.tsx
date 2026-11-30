@@ -88,7 +88,7 @@ export default function PedomanMediaPage() {
           {/* Guidelines */}
           <div className="lg:col-span-2">
             <p className="text-base leading-relaxed text-muted-foreground">
-              Pedoman ini berlaku untuk semua kanal INDONEWS: situs, newsletter,
+              Pedoman ini berlaku untuk semua kanal INDONEWS: situs,
               media sosial resmi, dan kanal distribusi lainnya. Pelanggaran
               terhadap pedoman ditangani oleh dewan redaksi dan dapat berujung
               pada sanksi editorial hingga pemutusan kerja sama.

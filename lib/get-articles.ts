@@ -9,7 +9,11 @@ import {
   getAllNewsArticles,
   getCategoryFeed,
   getNewsArticleBySlug,
+  hasFullStory,
   isNewsArticleSlug,
+  isPublishableArticle,
+  localizeArticles,
+  selectPublishableArticles,
 } from '@/lib/gnews';
 import {
   createAdminClient,
@@ -221,42 +225,55 @@ function sortByDate(articles: Article[]): Article[] {
 
 /**
  * Beranda: tulisan redaksi didahulukan, sisanya berita GNews terbaru.
- * Tiga artikel teratas ditandai featured untuk hero & slider.
+ * Artikel berisi utuh didahulukan agar hero & slider tidak diisi artikel
+ * galeri foto/ringkasan pendek; tiga teratas ditandai featured.
  */
-export async function getHomepageArticles(): Promise<Article[]> {
+export async function getHomepageArticles(lang = 'id'): Promise<Article[]> {
   const [editorial, news] = await Promise.all([
     getEditorialArticles(),
-    getAllNewsArticles(),
+    getAllNewsArticles(lang),
   ]);
 
   const merged = sortByDate(mergeArticles(editorial, news));
+  // Hanya artikel dengan isi nyata yang tampil; ringkasan pendek dibuang.
+  const ranked = selectPublishableArticles(merged);
 
-  return merged.map((article, index) => ({
-    ...article,
-    isFeatured: article.isFeatured || index < 3,
-  }));
+  return localizeArticles(
+    ranked.map((article, index) => ({
+      ...article,
+      isFeatured: index < 3 || (article.isFeatured && hasFullStory(article)),
+    })),
+    lang,
+  );
 }
 
 /** Semua artikel satu kategori: redaksi + GNews, urut terbaru. */
 export async function getArticlesByCategory(
   category: CategorySlug,
+  lang = 'id',
 ): Promise<Article[]> {
   const [editorial, news] = await Promise.all([
     getEditorialArticles(category),
-    getCategoryFeed(category),
+    getCategoryFeed(category, lang),
   ]);
 
-  return sortByDate(mergeArticles(editorial, news));
+  return localizeArticles(
+    selectPublishableArticles(sortByDate(mergeArticles(editorial, news))),
+    lang,
+  );
 }
 
 /** Seluruh artikel untuk halaman arsip & indeks pencarian. */
-export async function getAllArticles(): Promise<Article[]> {
+export async function getAllArticles(lang = 'id'): Promise<Article[]> {
   const [editorial, news] = await Promise.all([
     getEditorialArticles(),
-    getAllNewsArticles(),
+    getAllNewsArticles(lang),
   ]);
 
-  return sortByDate(mergeArticles(editorial, news));
+  return localizeArticles(
+    selectPublishableArticles(sortByDate(mergeArticles(editorial, news))),
+    lang,
+  );
 }
 
 /**
@@ -265,9 +282,12 @@ export async function getAllArticles(): Promise<Article[]> {
  * Slug berakhiran hash GNews diambil dari pool feed yang sudah ter-cache;
  * slug lain dicari di Supabase lalu di pool berita yang sudah ter-cache.
  */
-export async function getArticleBySlug(slug: string): Promise<Article | null> {
+export async function getArticleBySlug(
+  slug: string,
+  lang = 'id',
+): Promise<Article | null> {
   if (isNewsArticleSlug(slug)) {
-    const article = await getNewsArticleBySlug(slug);
+    const article = await getNewsArticleBySlug(slug, lang);
     if (article) return article;
   }
 
@@ -284,7 +304,7 @@ export async function getArticleBySlug(slug: string): Promise<Article | null> {
         console.warn(`[article:${slug}] Supabase fetch failed:`, error.message);
       } else if (data) {
         const mapped = mapArticleRow(data as unknown as ArticleRow);
-        if (mapped) return mapped;
+        if (mapped && isPublishableArticle(mapped)) return mapped;
       }
     } catch (error) {
       console.warn(
@@ -294,18 +314,24 @@ export async function getArticleBySlug(slug: string): Promise<Article | null> {
     }
   }
 
-  const pool = await getAllNewsArticles();
-  return pool.find((article) => article.slug === slug) ?? null;
+  const pool = await getAllNewsArticles(lang);
+  const found = pool.find((article) => article.slug === slug) ?? null;
+
+  if (!found || !isPublishableArticle(found)) return null;
+
+  const [localized] = await localizeArticles([found], lang);
+  return localized ?? found;
 }
 
 /** Berita terkait dari kategori yang sama, dilengkapi kategori lain. */
 export async function getRelatedArticles(
   article: Article,
   limit = 4,
+  lang = 'id',
 ): Promise<Article[]> {
   const [sameCategory, latest] = await Promise.all([
-    getArticlesByCategory(article.category),
-    getAllNewsArticles(),
+    getArticlesByCategory(article.category, lang),
+    getAllNewsArticles(lang),
   ]);
 
   const related = sameCategory.filter((item) => item.slug !== article.slug);
@@ -318,12 +344,12 @@ export async function getRelatedArticles(
     related.push(item);
   }
 
-  return related.slice(0, limit);
+  return related.filter(isPublishableArticle).slice(0, limit);
 }
 
 /** Breaking ticker: berita < 3 jam, atau 6 terbaru bila tidak ada. */
-export async function getBreakingArticles(): Promise<Article[]> {
-  const all = await getAllArticles();
+export async function getBreakingArticles(lang = 'id'): Promise<Article[]> {
+  const all = await getAllArticles(lang);
   const breaking = all.filter((article) => article.isBreaking);
 
   return (breaking.length > 0 ? breaking : all).slice(0, 6);
@@ -335,14 +361,19 @@ export async function getBreakingArticles(): Promise<Article[]> {
  * GNews tidak menyediakan metrik pembaca, jadi daftar diurutkan
  * dari berita terbaru lintas kategori.
  */
-export async function getPopularArticles(limit = 5): Promise<Article[]> {
-  const all = await getAllArticles();
+export async function getPopularArticles(
+  limit = 5,
+  lang = 'id',
+): Promise<Article[]> {
+  const all = await getAllArticles(lang);
   return all.slice(0, limit);
 }
 
 /** Indeks pencarian header, dibangun dari artikel nyata. */
-export async function getSearchIndex(): Promise<SearchIndexItem[]> {
-  const all = await getAllArticles();
+export async function getSearchIndex(
+  lang = 'id',
+): Promise<SearchIndexItem[]> {
+  const all = await getAllArticles(lang);
 
   return all.slice(0, 80).map((article) => ({
     slug: article.slug,
@@ -354,12 +385,12 @@ export async function getSearchIndex(): Promise<SearchIndexItem[]> {
 }
 
 /** Empat berita terbaru per kategori untuk mega menu header. */
-export async function getMegaMenuArticles(): Promise<
-  Record<string, Article[]>
-> {
+export async function getMegaMenuArticles(
+  lang = 'id',
+): Promise<Record<string, Article[]>> {
   const entries = await Promise.all(
     categories.map(async (category) => {
-      const articles = await getArticlesByCategory(category.slug);
+      const articles = await getArticlesByCategory(category.slug, lang);
       return [category.slug, articles.slice(0, 4)] as const;
     }),
   );

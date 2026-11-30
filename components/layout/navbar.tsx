@@ -1,11 +1,17 @@
+'use client';
+
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { Container } from '@/components/ui/container';
 import { mainNav } from '@/data/menu';
 import { getCategory } from '@/data/categories';
+import { CategoryIcon } from '@/components/ui/category-icon';
 import type { Article } from '@/lib/types';
+import { useI18n } from '@/components/providers/language-provider';
 
 export function Navbar() {
+  const { t } = useI18n();
+
   return (
     <nav aria-label="Navigasi utama" className="border-b border-line bg-paper">
       <Container>
@@ -17,11 +23,12 @@ export function Navbar() {
                 <Link
                   href={item.href}
                   className={cn(
-                    'group relative block whitespace-nowrap px-3 py-3 text-sm font-semibold text-ink-soft transition-colors hover:text-brand',
+                    'group relative flex items-center gap-1.5 whitespace-nowrap px-3 py-3 text-sm font-semibold text-ink-soft transition-colors hover:text-brand',
                     isHome && 'text-brand',
                   )}
                 >
-                  {item.label}
+                  {!isHome && <CategoryIcon slug={item.href.slice(1)} className="h-3.5 w-3.5" />}
+                  {t(item.label)}
                   <span className="absolute inset-x-3 -bottom-px h-0.5 origin-left scale-x-0 bg-brand transition-transform group-hover:scale-x-100" />
                 </Link>
               </li>
@@ -40,6 +47,7 @@ interface MegaMenuItemProps {
 }
 
 export function MegaMenuItem({ slug, name, articles }: MegaMenuItemProps) {
+  const { t } = useI18n();
   const category = getCategory(slug);
   const categoryArticles = articles.slice(0, 4);
   const accent = category?.color ?? 'hsl(var(--brand))';
@@ -47,9 +55,9 @@ export function MegaMenuItem({ slug, name, articles }: MegaMenuItemProps) {
   return (
     <div className="w-full">
       <div className="mb-3 flex items-center gap-2 border-b border-line pb-2.5">
-        <span className="h-4 w-1 rounded-full" style={{ backgroundColor: accent }} aria-hidden />
+        <CategoryIcon slug={slug} className="h-5 w-5" style={{ color: accent }} />
         <div>
-          <p className="eyebrow text-muted-warm">Kategori</p>
+          <p className="eyebrow text-muted-warm">{t('Kategori')}</p>
           <h3 className="mt-0.5 font-serif text-lg font-bold leading-none text-ink">
             {name}
           </h3>
@@ -58,11 +66,13 @@ export function MegaMenuItem({ slug, name, articles }: MegaMenuItemProps) {
           href={`/${slug}`}
           className="ml-auto text-kicker font-extrabold uppercase text-teal transition-colors hover:text-brand"
         >
-          Lihat semua
+          {t('Lihat semua')}
         </Link>
       </div>
       {categoryArticles.length === 0 ? (
-        <p className="text-sm text-muted-warm">Belum ada artikel di kategori ini.</p>
+        <p className="text-sm text-muted-warm">
+          {t('Belum ada artikel di kategori ini.')}
+        </p>
       ) : (
         <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
           {categoryArticles.map((article) => (

@@ -82,7 +82,14 @@ export function MarketChart({
       rightPriceScale: { borderColor },
       timeScale: { borderColor, timeVisible: false },
       localization: { locale: 'id-ID' },
-      handleScroll: false,
+      // Geser dengan satu jari langsung memindahkan grafik; gulir vertikal
+      // tetap diteruskan ke halaman lewat touch-action: pan-y.
+      handleScroll: {
+        mouseWheel: false,
+        pressedMouseMove: true,
+        horzTouchDrag: true,
+        vertTouchDrag: false,
+      },
       handleScale: false,
     });
 
@@ -138,7 +145,7 @@ export function MarketChart({
     <div
       ref={containerRef}
       className="w-full"
-      style={{ height }}
+      style={{ height, touchAction: 'pan-y' }}
       role="img"
       aria-label="Grafik pergerakan harga saham 30 hari terakhir"
     />

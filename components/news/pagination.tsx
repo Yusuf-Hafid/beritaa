@@ -1,6 +1,9 @@
+'use client';
+
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/components/providers/language-provider';
 
 interface PaginationProps {
   currentPage: number;
@@ -9,18 +12,20 @@ interface PaginationProps {
 }
 
 export function Pagination({ currentPage, totalPages, className }: PaginationProps) {
+  const { t } = useI18n();
+
   if (totalPages <= 1) return null;
 
   const pages = generatePageList(currentPage, totalPages);
 
   return (
     <nav
-      aria-label="Navigasi halaman"
+      aria-label={t('Navigasi halaman')}
       className={cn('flex items-center justify-center gap-1.5', className)}
     >
       <Link
         href="#"
-        aria-label="Halaman sebelumnya"
+        aria-label={t('Halaman sebelumnya')}
         className="flex h-9 items-center justify-center rounded-lg border border-border px-3 text-sm text-foreground transition-all hover:border-brand hover:text-brand hover:bg-muted/40"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -35,7 +40,7 @@ export function Pagination({ currentPage, totalPages, className }: PaginationPro
           <Link
             key={page}
             href="#"
-            aria-label={`Halaman ${page}`}
+            aria-label={`${t('Halaman')} ${page}`}
             aria-current={page === currentPage ? 'page' : undefined}
             className={cn(
               'flex h-9 min-w-9 items-center justify-center rounded-lg border px-3 text-xs font-bold transition-all',
@@ -51,7 +56,7 @@ export function Pagination({ currentPage, totalPages, className }: PaginationPro
 
       <Link
         href="#"
-        aria-label="Halaman berikutnya"
+        aria-label={t('Halaman berikutnya')}
         className="flex h-9 items-center justify-center rounded-lg border border-border px-3 text-sm text-foreground transition-all hover:border-brand hover:text-brand hover:bg-muted/40"
       >
         <ChevronRight className="h-4 w-4" aria-hidden />

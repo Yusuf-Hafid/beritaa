@@ -1,6 +1,10 @@
+'use client';
+
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { getCategory } from '@/data/categories';
+import { CategoryIcon } from '@/components/ui/category-icon';
+import { useI18n } from '@/components/providers/language-provider';
 
 interface CategoryBadgeProps {
   slug: string;
@@ -15,6 +19,7 @@ export function CategoryBadge({
   className,
   asLink = true,
 }: CategoryBadgeProps) {
+  const { t } = useI18n();
   const category = getCategory(slug);
   if (!category) return null;
 
@@ -40,14 +45,16 @@ export function CategoryBadge({
   if (!asLink) {
     return (
       <span className={badgeClassName} style={style}>
-        {category.name}
+        <CategoryIcon slug={slug} className="h-3 w-3" />
+        {t(category.name)}
       </span>
     );
   }
 
   return (
     <Link href={`/${slug}`} className={badgeClassName} style={style}>
-      {category.name}
+      <CategoryIcon slug={slug} className="h-3 w-3" />
+      {t(category.name)}
     </Link>
   );
 }

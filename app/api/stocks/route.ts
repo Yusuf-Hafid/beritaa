@@ -180,7 +180,7 @@ export async function GET(request: Request) {
         {
           status: 'error',
           market: requested,
-          message: 'Data saham sedang tidak tersedia dari Yahoo Finance.',
+          message: 'Data saham sedang tidak tersedia saat ini.',
         },
         { status: 502 },
       );

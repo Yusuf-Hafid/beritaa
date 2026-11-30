@@ -1,4 +1,6 @@
 import type { Article, ArticleContent, CategorySlug } from '@/lib/types';
+import { fetchNytSearch, fetchNytTopStories, type NytRawArticle } from '@/lib/nyt';
+import { translateTexts } from '@/lib/translate';
 
 /**
  * Klien berita eksternal portal.
@@ -21,6 +23,9 @@ export const NEWS_REVALIDATE = 600;
 
 /** Batas artikel per kategori/pencarian. */
 const MAX_ARTICLES = 10;
+
+/** Kandidat yang diperiksa sebelum disaring; feed bisa berisi teaser saja. */
+const MAX_CANDIDATES = MAX_ARTICLES * 3;
 
 /**
  * Kategori portal → endpoint GNews (cadangan).
@@ -221,6 +226,8 @@ interface RawArticle {
   publishedAt?: string | null;
   sourceName?: string | null;
   authorName?: string | null;
+  /** Bahasa asli teks artikel (ISO 639-1). Default: `id`. */
+  language?: string | null;
 }
 
 export interface NewsFeedResult {
@@ -682,7 +689,174 @@ function mapArticle(
     isFeatured: false,
     sourceUrl: url,
     sourceName,
+    contentLanguage: raw.language ?? 'id',
   };
+}
+
+/* ------------------------------------------------------------------------- *
+ * Cache slug → artikel
+ *
+ * Slug kartu di berita dihitung dari hash URL. Saat pengguna mengklik kartu,
+ * halaman detail bisa saja memuat feed yang lebih baru (atau gagal karena
+ * rate limit), sehingga artikel yang tadi tampil tidak lagi ada di pool →
+ * 404. Setiap artikel yang pernah lolos pemetaan diingat di sini agar halaman
+ * detail selalu bisa menemukannya.
+ * ------------------------------------------------------------------------- */
+
+const ARTICLE_CACHE_TTL = 30 * 60_000;
+const ARTICLE_CACHE_LIMIT = 600;
+
+const articleCache = new Map<
+  string,
+  { article: Article; expiresAt: number }
+>();
+
+function rememberArticle(article: Article): void {
+  if (articleCache.size >= ARTICLE_CACHE_LIMIT) {
+    const oldest = articleCache.keys().next().value;
+    if (oldest) articleCache.delete(oldest);
+  }
+
+  articleCache.set(article.slug, {
+    article,
+    expiresAt: Date.now() + ARTICLE_CACHE_TTL,
+  });
+}
+
+function cachedArticleBySlug(slug: string): Article | null {
+  const entry = articleCache.get(slug);
+  if (!entry) return null;
+
+  if (entry.expiresAt <= Date.now()) {
+    articleCache.delete(slug);
+    return null;
+  }
+
+  return entry.article;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Kelayakan isi berita
+ *
+ * Feed RSS/API umumnya hanya mengirim teaser satu kalimat. Artikel seperti
+ * itu tidak layak tampil sebagai berita: pembaca membuka halaman detail dan
+ * hanya menemukan ringkasan yang sama dengan excerpt. Dua tingkat dipakai:
+ *
+ * - `hasFullStory`     → ada badan berita nyata di luar teaser/excerpt.
+ * - `hasReadableStory` → ada isi tambahan di luar teaser sehingga artikel
+ *   ringkasan tetap punya dua kalimat; hanya dipakai bila tanpa artikel
+ *   seperti itu seluruh feed akan kosong. Ringkasan yang diulang selalu gugur.
+ *
+ * `selectPublishableArticles` membuang artikel pendek dari daftar, hero,
+ * slider, pencarian, dan indeks. Halaman detail memakai aturan yang sama.
+ * ------------------------------------------------------------------------- */
+
+const STORY_GALLERY_PATTERN = /^(?:galeri|foto|video|infografik|grafis)\b/i;
+const MIN_STORY_CHARS = 320;
+const MIN_STORY_WORDS = 40;
+const MIN_STORY_SENTENCES = 2;
+const MIN_READABLE_CHARS = 200;
+const MIN_READABLE_SENTENCES = 2;
+/** Isi tambahan minimal di luar teaser sebelum artikel boleh jadi cadangan. */
+const MIN_READABLE_EXTRA_CHARS = 140;
+
+function normalizeBlockText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function articleTextBlocks(article: Article): string[] {
+  return article.content
+    .filter((block) => block.type !== 'image')
+    .map((block) => (block.text ?? '').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+function countSentences(text: string): number {
+  // Tanda akhir kalimat boleh diikuti tanda kutip/penutup sebelum spasi.
+  return (text.match(/[.!?…]+(?=["'”’)\]]*(?:\s|$))/g) ?? []).length;
+}
+
+function countWords(text: string): number {
+  return text.split(/\s+/).filter(Boolean).length;
+}
+
+/** Galeri foto/video tidak punya badan berita, walau teksnya panjang. */
+function isGalleryOnly(article: Article): boolean {
+  return (
+    STORY_GALLERY_PATTERN.test(article.title.trim()) ||
+    STORY_GALLERY_PATTERN.test(article.excerpt.trim())
+  );
+}
+
+/**
+ * Badan berita tanpa paragraf yang sekadar mengulang excerpt/teaser. Bila
+ * seluruh isi artikel sama dengan teaser, hasilnya string kosong.
+ */
+function bodyBeyondTeaser(article: Article): string {
+  const teaserKey = normalizeBlockText(article.excerpt).slice(0, 80);
+
+  return articleTextBlocks(article)
+    .filter((text) => {
+      if (!teaserKey) return true;
+
+      const blockKey = normalizeBlockText(text);
+      if (!blockKey) return false;
+
+      return (
+        !blockKey.startsWith(teaserKey) &&
+        !teaserKey.startsWith(blockKey.slice(0, 80))
+      );
+    })
+    .join(' ');
+}
+
+/** Artikel punya isi berita utuh di luar ringkasan singkat. */
+export function hasFullStory(article: Article): boolean {
+  if (isGalleryOnly(article)) return false;
+
+  const body = bodyBeyondTeaser(article);
+
+  return (
+    body.length >= MIN_STORY_CHARS &&
+    countWords(body) >= MIN_STORY_WORDS &&
+    countSentences(body) >= MIN_STORY_SENTENCES
+  );
+}
+
+/**
+ * Cadangan agar feed tidak kosong total: artikel harus punya isi tambahan
+ * nyata di luar teaser (minimal satu kalimat bermakna). Artikel yang
+ * `content`-nya sekadar mengulang excerpt tidak pernah lolos.
+ */
+export function hasReadableStory(article: Article): boolean {
+  if (isGalleryOnly(article)) return false;
+
+  const body = bodyBeyondTeaser(article);
+  if (body.length < MIN_READABLE_EXTRA_CHARS) return false;
+  if (countSentences(body) < 1) return false;
+
+  const text = `${article.excerpt.trim()} ${body}`.trim();
+
+  return (
+    text.length >= MIN_READABLE_CHARS &&
+    countSentences(text) >= MIN_READABLE_SENTENCES
+  );
+}
+
+/** Artikel layak ditampilkan di daftar maupun halaman detail. */
+export function isPublishableArticle(article: Article): boolean {
+  return hasFullStory(article) || hasReadableStory(article);
+}
+
+/**
+ * Saring artikel: utamakan yang berisi utuh; artikel ringkasan hanya dipakai
+ * bila tanpa itu feed akan kosong. Satu kalimat selalu dibuang.
+ */
+export function selectPublishableArticles(articles: Article[]): Article[] {
+  const full = articles.filter((article) => hasFullStory(article));
+  if (full.length > 0) return full;
+
+  return articles.filter((article) => hasReadableStory(article));
 }
 
 /** Pemetaan + penyaringan yang sama untuk semua sumber berita. */
@@ -695,6 +869,8 @@ function mapArticles(
     .map((raw) => mapArticle(raw, category, provider))
     .filter((article): article is Article => article !== null);
 
+  articles.forEach(rememberArticle);
+
   const dropped = raws.length - articles.length;
   if (dropped > 0) {
     console.warn(
@@ -705,10 +881,167 @@ function mapArticles(
   return articles;
 }
 
+/* ------------------------------------------------------------------------- *
+ * Sumber internasional: The New York Times
+ *
+ * Berita dunia dari NYT digabung ke kategori Internasional dan ke alur
+ * gabungan (beranda). Bahasanya ditandai `en` agar lapisan terjemahan tahu
+ * artikel mana yang perlu disajikan dalam Bahasa Indonesia.
+ * ------------------------------------------------------------------------- */
+
+function fromNyt(article: NytRawArticle): RawArticle {
+  const body = [article.abstract, article.leadParagraph]
+    .map((part) => cleanText(part))
+    .filter(Boolean)
+    .join('\n\n');
+
+  return {
+    title: article.title,
+    description: article.abstract || article.leadParagraph,
+    content: body,
+    url: article.url,
+    image: article.image ?? undefined,
+    publishedAt: article.publishedAt,
+    sourceName: 'The New York Times',
+    authorName: article.byline || 'The New York Times',
+    language: 'en',
+  };
+}
+
+/** Top Stories bagian `world` → kategori Internasional. */
+async function requestNytWorld(): Promise<Article[]> {
+  const raws = await fetchNytTopStories('world');
+  return mapArticles(raws.map(fromNyt), 'internasional', 'nyt');
+}
+
+/** Article Search NYT → kategori Internasional. */
+async function requestNytSearch(query: string): Promise<Article[]> {
+  const raws = await fetchNytSearch(query);
+  return mapArticles(raws.map(fromNyt), 'internasional', 'nyt');
+}
+
+/* ------------------------------------------------------------------------- *
+ * Terjemahan konten berita
+ *
+ * Judul + ringkasan + beberapa paragraf awal diterjemahkan ke bahasa
+ * tampilan. Teks yang gagal diterjemahkan dibiarkan apa adanya.
+ * ------------------------------------------------------------------------- */
+
+const FEED_TRANSLATED_BLOCKS = 2;
+const ARTICLE_TRANSLATED_BLOCKS = 12;
+
+interface LocalizeSpan {
+  article: Article;
+  title: number;
+  excerpt: number;
+  blocks: number[];
+}
+
+async function translateGroup(
+  group: Article[],
+  source: string,
+  lang: string,
+  maxBlocks: number,
+): Promise<Map<string, Article>> {
+  const texts: string[] = [];
+  const spans: LocalizeSpan[] = [];
+
+  for (const article of group) {
+    const span: LocalizeSpan = { article, title: -1, excerpt: -1, blocks: [] };
+
+    span.title = texts.length;
+    texts.push(article.title);
+
+    if (article.excerpt) {
+      span.excerpt = texts.length;
+      texts.push(article.excerpt);
+    }
+
+    article.content.slice(0, maxBlocks).forEach((block, index) => {
+      if (!block.text) {
+        span.blocks[index] = -1;
+        return;
+      }
+      span.blocks[index] = texts.length;
+      texts.push(block.text);
+    });
+
+    spans.push(span);
+  }
+
+  const values = await translateTexts(texts, lang, source);
+  const localized = new Map<string, Article>();
+
+  for (const span of spans) {
+    const { article } = span;
+    const title = values[span.title]?.trim() || article.title;
+    const excerpt =
+      span.excerpt >= 0
+        ? values[span.excerpt]?.trim() || article.excerpt
+        : article.excerpt;
+
+    const content = article.content.map((block, index) => {
+      const textIndex = span.blocks[index];
+      if (textIndex === undefined || textIndex < 0) return block;
+
+      const value = values[textIndex]?.trim();
+      return value ? { ...block, text: value } : block;
+    });
+
+    localized.set(article.slug, {
+      ...article,
+      title,
+      excerpt,
+      content,
+      thumbnailAlt: title,
+      readTime: estimateReadTime(content, excerpt),
+      contentLanguage: lang,
+    });
+  }
+
+  return localized;
+}
+
+/**
+ * Terjemahkan artikel ke bahasa tampilan. Artikel yang sudah berbahasa
+ * tujuan dilewati, sehingga aman dipanggil berulang.
+ */
+export async function localizeArticles(
+  articles: Article[],
+  lang: string,
+  maxBlocks = FEED_TRANSLATED_BLOCKS,
+): Promise<Article[]> {
+  if (!lang) return articles;
+
+  const groups = new Map<string, Article[]>();
+
+  for (const article of articles) {
+    const source = article.contentLanguage ?? 'id';
+    if (source === lang) continue;
+
+    const list = groups.get(source);
+    if (list) list.push(article);
+    else groups.set(source, [article]);
+  }
+
+  if (groups.size === 0) return articles;
+
+  const localized = new Map<string, Article>();
+
+  for (const [source, group] of groups) {
+    const translated = await translateGroup(group, source, lang, maxBlocks);
+    for (const [slug, article] of translated) localized.set(slug, article);
+  }
+
+  return articles.map((article) => localized.get(article.slug) ?? article);
+}
+
 interface FeedRequest {
   category?: CategorySlug;
   q?: string;
   sortby?: 'publishedAt' | 'relevance';
+  /** Bahasa tampilan tujuan (default `id`). */
+  lang?: string;
 }
 
 function resolveTarget(request: FeedRequest): FeedTarget {
@@ -736,9 +1069,11 @@ const feedMemo = new Map<
 >();
 
 function memoKey(target: FeedTarget, request: FeedRequest): string {
+  const suffix = `:lang:${request.lang ?? 'id'}`;
+
   return target.endpoint === 'top-headlines'
-    ? `headlines:${target.category}`
-    : `search:${target.q}:${request.sortby ?? 'publishedAt'}`;
+    ? `headlines:${target.category}${suffix}`
+    : `search:${target.q}:${request.sortby ?? 'publishedAt'}${suffix}`;
 }
 
 /* ------------------------------------------------------------------------- *
@@ -1080,7 +1415,10 @@ function mapRssItems(items: ParsedRssItem[], label: string): Article[] {
 
   for (const item of items) {
     const article = mapArticle(item.raw, item.category, item.source);
-    if (article) articles.push(article);
+    if (article) {
+      rememberArticle(article);
+      articles.push(article);
+    }
   }
 
   const dropped = items.length - articles.length;
@@ -1166,7 +1504,7 @@ async function requestRssCategory(category: CategorySlug): Promise<Article[]> {
     `kategori ${category}`,
   );
 
-  return sortByDate(dedupe(articles)).slice(0, MAX_ARTICLES);
+  return sortByDate(dedupe(articles)).slice(0, MAX_CANDIDATES);
 }
 
 async function requestRssAggregate(query?: string): Promise<Article[]> {
@@ -1178,7 +1516,7 @@ async function requestRssAggregate(query?: string): Promise<Article[]> {
     ? articles.filter((article) => matchesQuery(article, query))
     : articles;
 
-  return sortByDate(dedupe(filtered)).slice(0, MAX_ARTICLES);
+  return sortByDate(dedupe(filtered)).slice(0, MAX_CANDIDATES);
 }
 
 async function requestRss(request: FeedRequest): Promise<Article[]> {
@@ -1704,6 +2042,73 @@ async function requestFallback(
   return [];
 }
 
+/**
+ * Ambil isi halaman sumber untuk artikel daftar. Tanpa langkah ini artikel
+ * RSS hanya membawa teaser sehingga tidak bisa dibedakan dari ringkasan
+ * satu kalimat. Enrichment dibatasi global agar banyak feed yang dirender
+ * bersamaan tidak membanjiri situs sumber.
+ */
+const LIST_ENRICH_CONCURRENCY = 6;
+let activeEnrichments = 0;
+const enrichmentQueue: (() => void)[] = [];
+
+async function withEnrichmentSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (activeEnrichments >= LIST_ENRICH_CONCURRENCY) {
+    await new Promise<void>((resolve) => enrichmentQueue.push(resolve));
+  }
+
+  activeEnrichments += 1;
+
+  try {
+    return await work();
+  } finally {
+    activeEnrichments -= 1;
+    enrichmentQueue.shift()?.();
+  }
+}
+
+/**
+ * Ambil isi halaman sumber sampai cukup artikel berisi utuh terkumpul.
+ * Kandidat dipindai berurutan dan berhenti setelah `limit` artikel lolos,
+ * sehingga feed yang penuh teaser tidak memicu puluhan request.
+ */
+async function enrichListing(
+  articles: Article[],
+  limit: number,
+): Promise<Article[]> {
+  const full: { index: number; article: Article }[] = [];
+  let next = 0;
+
+  const worker = async (): Promise<void> => {
+    while (next < articles.length && full.length < limit) {
+      const index = next;
+      next += 1;
+
+      const article = articles[index];
+      if (!article) continue;
+
+      const enriched = await withEnrichmentSlot(() =>
+        enrichArticleWithFullText(article),
+      );
+
+      rememberArticle(enriched);
+
+      if (hasFullStory(enriched)) {
+        full.push({ index, article: enriched });
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(LIST_ENRICH_CONCURRENCY, articles.length) },
+      () => worker(),
+    ),
+  );
+
+  return full.sort((a, b) => a.index - b.index).map((entry) => entry.article);
+}
+
 async function requestFeed(
   request: FeedRequest,
 ): Promise<NewsFeedResult> {
@@ -1711,6 +2116,7 @@ async function requestFeed(
   const target = resolveTarget(request);
   const cacheKey = memoKey(target, request);
   const category: CategorySlug = request.category ?? 'nasional';
+  const lang = request.lang ?? 'id';
 
   const cached = feedMemo.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -1722,39 +2128,84 @@ async function requestFeed(
     return value;
   };
 
-  // Pencarian: NewsAPI.org didahulukan, lalu RSS, lalu GNews.
-  if (request.q) {
-    const newsApi = await requestNewsApi(request, category);
-    if (!newsApi.needsFallback) {
-      return remember(
-        { articles: newsApi.articles, nextPage: null },
-        MEMO_TTL,
+  const finish = async (articles: Article[]): Promise<NewsFeedResult> => {
+    // Ambil isi penuh (Antara/CNN/Detik) lebih dulu agar artikel yang hanya
+    // berisi teaser satu kalimat bisa dibuang, bukan ditampilkan.
+    const full = await enrichListing(articles, MAX_ARTICLES);
+    const selected =
+      full.length > 0 ? full : articles.filter(hasReadableStory);
+
+    const dropped = articles.length - selected.length;
+    if (dropped > 0) {
+      console.warn(
+        `[news] ${cacheKey}: ${dropped} artikel dibuang karena isi berita tidak lengkap`,
       );
     }
 
-    const rssArticles = await requestRss(request);
-    if (rssArticles.length > 0) {
-      return remember({ articles: rssArticles, nextPage: null }, MEMO_TTL);
+    const result: NewsFeedResult = {
+      articles: await localizeArticles(selected, lang),
+      nextPage: null,
+    };
+
+    // Hasil kosong tidak di-cache agar requestFeed bisa mencoba sumber lain.
+    return result.articles.length > 0 ? remember(result, MEMO_TTL) : result;
+  };
+
+
+  // Pencarian: NewsAPI.org didahulukan, lalu RSS, lalu GNews. Hasil NYT
+  // digabung di setiap tahap agar berita internasional ikut tampil.
+  if (request.q) {
+    const [nytArticles, newsApi] = await Promise.all([
+      requestNytSearch(request.q),
+      requestNewsApi(request, category),
+    ]);
+    const merge = (articles: Article[]): Article[] =>
+      sortByDate(dedupe([...articles, ...nytArticles])).slice(
+        0,
+        MAX_CANDIDATES,
+      );
+
+    const attempt = async (articles: Article[]): Promise<NewsFeedResult | null> => {
+      if (articles.length === 0) return null;
+      const result = await finish(merge(articles));
+      return result.articles.length > 0 ? result : null;
+    };
+
+    if (!newsApi.needsFallback) {
+      const result = await attempt(newsApi.articles);
+      if (result) return result;
     }
+
+    const rssResult = await attempt(await requestRss(request));
+    if (rssResult) return rssResult;
 
     const gnews = await requestGNews(target, request, category);
     if (!gnews.needsFallback) {
-      return remember({ articles: gnews.articles, nextPage: null }, MEMO_TTL);
+      const result = await attempt(gnews.articles);
+      if (result) return result;
     }
 
-    const articles = await requestFallback(request, category);
-    if (articles.length > 0) {
-      return remember({ articles, nextPage: null }, MEMO_TTL);
-    }
+    const result = await attempt(await requestFallback(request, category));
+    if (result) return result;
 
     return remember(empty, FAILURE_TTL);
   }
 
-  // Kategori: RSS tetap utama. GNews dipakai lebih dulu karena punya
-  // pemetaan kategori asli; NewsAPI menjadi cadangan berikutnya.
-  const rssArticles = await requestRss(request);
-  if (rssArticles.length > 0) {
-    return remember({ articles: rssArticles, nextPage: null }, MEMO_TTL);
+  // Kategori & gabungan: RSS tetap utama. Berita NYT digabung untuk
+  // Internasional (dan beranda), lalu dideduplikasi dan diurutkan terbaru.
+  const includeNyt = category === 'internasional' || !request.category;
+  const [rssArticles, nytWorld] = await Promise.all([
+    requestRss(request),
+    includeNyt ? requestNytWorld() : Promise.resolve<Article[]>([]),
+  ]);
+  const merged = sortByDate(dedupe([...rssArticles, ...nytWorld])).slice(
+    0,
+    MAX_CANDIDATES,
+  );
+
+  if (merged.length > 0) {
+    const result = await finish(merged);
+    if (result.articles.length > 0) return result;
   }
 
   console.warn(
@@ -1763,17 +2214,20 @@ async function requestFeed(
 
   const gnews = await requestGNews(target, request, category);
   if (!gnews.needsFallback) {
-    return remember({ articles: gnews.articles, nextPage: null }, MEMO_TTL);
+    const result = await finish(gnews.articles);
+    if (result.articles.length > 0) return result;
   }
 
   const newsApi = await requestNewsApi(request, category);
   if (!newsApi.needsFallback) {
-    return remember({ articles: newsApi.articles, nextPage: null }, MEMO_TTL);
+    const result = await finish(newsApi.articles);
+    if (result.articles.length > 0) return result;
   }
 
   const articles = await requestFallback(request, category);
   if (articles.length > 0) {
-    return remember({ articles, nextPage: null }, MEMO_TTL);
+    const result = await finish(articles);
+    if (result.articles.length > 0) return result;
   }
 
   return remember(empty, FAILURE_TTL);
@@ -1781,19 +2235,21 @@ async function requestFeed(
 
 /** Feed bebas: filter kategori portal atau kata kunci pencarian. */
 export async function getNewsFeed(
-  options: { category?: CategorySlug; q?: string } = {},
+  options: { category?: CategorySlug; q?: string; lang?: string } = {},
 ): Promise<NewsFeedResult> {
   return requestFeed({
     category: options.category,
     q: options.q?.trim() || undefined,
+    lang: options.lang,
   });
 }
 
 /** Sepuluh berita terbaru untuk satu kategori portal. */
 export async function getCategoryFeed(
   category: CategorySlug,
+  lang?: string,
 ): Promise<Article[]> {
-  const { articles } = await requestFeed({ category });
+  const { articles } = await requestFeed({ category, lang });
   return articles;
 }
 
@@ -1826,9 +2282,11 @@ function sortByDate(articles: Article[]): Article[] {
 }
 
 /** Seluruh kategori digabung, urut terbaru, tanpa duplikat. */
-export async function getAllNewsArticles(): Promise<Article[]> {
+export async function getAllNewsArticles(lang?: string): Promise<Article[]> {
   const slugs = Object.keys(CATEGORY_FEED) as CategorySlug[];
-  const feeds = await Promise.all(slugs.map((slug) => getCategoryFeed(slug)));
+  const feeds = await Promise.all(
+    slugs.map((slug) => getCategoryFeed(slug, lang)),
+  );
 
   return sortByDate(dedupe(feeds.flat()));
 }
@@ -2232,19 +2690,64 @@ async function enrichArticleWithFullText(article: Article): Promise<Article> {
  * Untuk Antara, CNN Indonesia, dan Detik, isi halaman sumber diambil sekali
  * dan di-cache; bila gagal, ringkasan asli tetap dipakai.
  */
+/**
+ * Halaman detail: isi diperkaya dari halaman sumber, lalu hanya artikel yang
+ * punya badan berita layak yang ditampilkan. Ringkasan satu kalimat → 404,
+ * sama seperti penyaringan di daftar.
+ */
+async function finalizeArticleForDetail(
+  article: Article,
+  lang: string,
+): Promise<Article | null> {
+  const enriched = await enrichArticleWithFullText(article);
+  if (!isPublishableArticle(enriched)) return null;
+
+  rememberArticle(enriched);
+  return localizeArticleForDetail(enriched, lang);
+}
+
 export async function getNewsArticleBySlug(
   slug: string,
+  lang = 'id',
 ): Promise<Article | null> {
   if (!isNewsArticleSlug(slug)) return null;
 
-  const pool = await getAllNewsArticles();
+  // Artikel yang baru dirender di beranda/kartu selalu ditemukan lebih dulu,
+  // sehingga klik kartu tidak berakhir 404 saat feed sudah berganti.
+  const remembered = cachedArticleBySlug(slug);
+  if (remembered) {
+    return finalizeArticleForDetail(remembered, lang);
+  }
+
+  const pool = await getAllNewsArticles(lang);
   const cached = pool.find((article) => article.slug === slug);
-  if (cached) return enrichArticleWithFullText(cached);
+  if (cached) {
+    return finalizeArticleForDetail(cached, lang);
+  }
 
   const query = titleFromSlug(slug);
   if (!query) return null;
 
-  const { articles } = await requestFeed({ q: query, sortby: 'relevance' });
+  const { articles } = await requestFeed({
+    q: query,
+    sortby: 'relevance',
+    lang,
+  });
   const found = articles.find((article) => article.slug === slug);
-  return found ? enrichArticleWithFullText(found) : null;
+
+  return found ? finalizeArticleForDetail(found, lang) : null;
+}
+
+/** Halaman detail menerjemahkan lebih banyak paragraf daripada kartu feed. */
+async function localizeArticleForDetail(
+  article: Article,
+  lang: string,
+): Promise<Article> {
+  const [localized] = await localizeArticles(
+    [article],
+    lang,
+    ARTICLE_TRANSLATED_BLOCKS,
+  );
+
+  return localized ?? article;
 }
