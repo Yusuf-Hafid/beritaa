@@ -3,6 +3,7 @@ import type {
   Article,
   ArticleContent,
   CategorySlug,
+  MegaMenuArticle,
   SearchIndexItem,
 } from '@/lib/types';
 import {
@@ -387,11 +388,22 @@ export async function getSearchIndex(
 /** Empat berita terbaru per kategori untuk mega menu header. */
 export async function getMegaMenuArticles(
   lang = 'id',
-): Promise<Record<string, Article[]>> {
+): Promise<Record<string, MegaMenuArticle[]>> {
   const entries = await Promise.all(
     categories.map(async (category) => {
       const articles = await getArticlesByCategory(category.slug, lang);
-      return [category.slug, articles.slice(0, 4)] as const;
+      const items: MegaMenuArticle[] = articles
+        .slice(0, 4)
+        .map((article) => ({
+          id: article.id,
+          slug: article.slug,
+          title: article.title,
+          thumbnailUrl: article.thumbnailUrl,
+          thumbnailAlt: article.thumbnailAlt,
+          publishedAt: article.publishedAt,
+        }));
+
+      return [category.slug, items] as const;
     }),
   );
 

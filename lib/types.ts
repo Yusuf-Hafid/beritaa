@@ -61,6 +61,16 @@ export interface SearchIndexItem {
   thumbnailUrl: string;
 }
 
+/** Data ringkas untuk panel mega menu; tanpa isi artikel agar payload klien kecil. */
+export interface MegaMenuArticle {
+  id: string;
+  slug: string;
+  title: string;
+  thumbnailUrl: string;
+  thumbnailAlt: string;
+  publishedAt: string;
+}
+
 export interface NavItem {
   label: string;
   href: string;

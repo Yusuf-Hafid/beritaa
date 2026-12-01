@@ -33,7 +33,7 @@ export function SectionTitle({
         <div className="min-w-0">
           {kicker && (
             <p
-              className="eyebrow mb-1.5"
+              className="eyebrow mb-1.5 text-rise"
               style={accentColor ? { color: accentColor } : undefined}
             >
               {kicker}
@@ -47,7 +47,7 @@ export function SectionTitle({
             />
             <h2
               id={id}
-              className="truncate font-serif text-h2 font-black tracking-tight text-foreground"
+              className="truncate font-serif text-h2 font-black tracking-tight text-foreground text-rise [animation-delay:50ms]"
             >
               {title}
             </h2>

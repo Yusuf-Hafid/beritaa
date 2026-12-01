@@ -286,7 +286,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
                           <CategoryBadge slug={slide.category} asLink={false} />
                         </div>
 
-                        <h3 className="mt-3 line-clamp-3 font-serif text-3xl font-black leading-[1.05] text-white text-balance sm:text-4xl lg:text-5xl group-hover/slide:text-brand-light transition-colors">
+                        <h3 className="slider__title mt-3 line-clamp-3 font-serif text-3xl font-black leading-[1.05] text-white text-balance sm:text-4xl lg:text-5xl group-hover/slide:text-brand-light transition-colors">
                           {slide.title}
                         </h3>
 

@@ -64,8 +64,8 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
       {/* ── Article header ── */}
       <Container size="narrow">
-        <header className="animate-rise py-10">
-          <CategoryBadge slug={article.category} />
+        <header className="py-10">
+          <CategoryBadge slug={article.category} className="text-rise" />
 
           <h1 className="mt-4 break-words font-serif text-display font-black leading-[1.06] tracking-tight text-foreground text-balance">
             {article.title}

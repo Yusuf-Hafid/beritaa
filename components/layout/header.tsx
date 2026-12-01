@@ -12,15 +12,18 @@ import { mainNav } from '@/data/menu';
 import { CategoryIcon } from '@/components/ui/category-icon';
 import { MegaMenuItem } from '@/components/layout/navbar';
 import { cn } from '@/lib/utils';
-import type { Article, SearchIndexItem } from '@/lib/types';
+import type { MegaMenuArticle, SearchIndexItem } from '@/lib/types';
 import { Menu, X, Search } from 'lucide-react';
+
+/** Referensi stabil agar panel tanpa artikel tidak memicu render ulang. */
+const EMPTY_ARTICLES: MegaMenuArticle[] = [];
 
 export function Header({
   searchIndex = [],
   megaArticles = {},
 }: {
   searchIndex?: SearchIndexItem[];
-  megaArticles?: Record<string, Article[]>;
+  megaArticles?: Record<string, MegaMenuArticle[]>;
 }) {
   const { t } = useI18n();
   const [activeMega, setActiveMega] = useState<string | null>(null);
@@ -136,29 +139,41 @@ export function Header({
                   )}
                 </Link>
 
-                {activeMega === item.href && (
+                {/* Panel dipertahankan di DOM (bukan di-unmount saat tidak
+                    aktif) supaya gambar berita 8 kategori sudah dirender dan
+                    diunduh sebelum kursor masuk. Perpindahan kategori hanya
+                    mengubah opacity/pointer-events, jadi tidak ada render
+                    ulang gambar atau permintaan jaringan baru saat hover. */}
+                <div
+                  className={cn(
+                    'absolute top-full z-20 pt-2 transition-opacity duration-150',
+                    index >= 4 ? 'right-0' : 'left-0',
+                    activeMega === item.href
+                      ? 'opacity-100 pointer-events-auto'
+                      : 'opacity-0 pointer-events-none'
+                  )}
+                  aria-hidden={activeMega !== item.href}
+                >
                   <div
+                    id={`mega-${item.href.replace('/', '')}`}
                     className={cn(
-                      'absolute top-full z-20 pt-2',
-                      index >= 4 ? 'right-0' : 'left-0'
+                      'w-[480px] max-w-[calc(100vw_-_2rem)] rounded-xl border border-border bg-card p-5 shadow-lift',
+                      activeMega === item.href && 'animate-slide-up'
                     )}
                   >
-                    <div
-                      id={`mega-${item.href.replace('/', '')}`}
-                      className="w-[480px] max-w-[calc(100vw_-_2rem)] rounded-xl border border-border bg-card p-5 shadow-lift animate-slide-up"
-                    >
-                      {item.megaMenu && (
-                        <MegaMenuItem
-                          slug={item.href.replace('/', '')}
-                          name={item.megaMenu.title}
-                          articles={
-                            megaArticles[item.href.replace('/', '')] ?? []
-                          }
-                        />
-                      )}
-                    </div>
+                    {item.megaMenu && (
+                      <MegaMenuItem
+                        slug={item.href.replace('/', '')}
+                        name={item.megaMenu.title}
+                        articles={
+                          megaArticles[item.href.replace('/', '')] ??
+                          EMPTY_ARTICLES
+                        }
+                        active={activeMega === item.href}
+                      />
+                    )}
                   </div>
-                )}
+                </div>
               </div>
             ))}
           </nav>

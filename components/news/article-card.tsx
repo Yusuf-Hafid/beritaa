@@ -198,7 +198,11 @@ function LeadCard({
           {/* Overlay content for large screens */}
           <div className="absolute bottom-0 left-0 right-0 p-6 hidden md:block z-10">
             <div className="flex flex-wrap items-center gap-3">
-              <CategoryBadge slug={article.category} asLink={false} />
+              <CategoryBadge
+                slug={article.category}
+                asLink={false}
+                className="text-rise"
+              />
             </div>
             <Heading className="mt-2 line-clamp-4 font-serif text-display font-black leading-[1.04] tracking-tight text-white text-balance transition-colors group-hover:text-brand-light">
               {article.title}

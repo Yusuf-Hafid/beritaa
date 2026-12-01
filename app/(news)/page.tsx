@@ -79,13 +79,12 @@ export default async function HomePage() {
       {/* ── Hero ── */}
       <section className="pb-4 pt-8 sm:pt-10">
         <Container>
-          <Reveal>
-            <HeroStory
-              lead={lead}
-              subStories={subStories}
-              stripStories={stripStories}
-            />
-          </Reveal>
+          {/* Tanpa Reveal: hero adalah elemen LCP, jadi harus terlihat sejak paint pertama. */}
+          <HeroStory
+            lead={lead}
+            subStories={subStories}
+            stripStories={stripStories}
+          />
         </Container>
       </section>
 

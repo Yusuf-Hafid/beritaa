@@ -10,6 +10,30 @@ interface RelativeTimeProps {
 }
 
 /**
+ * Satu ticker bersama untuk semua RelativeTime.
+ *
+ * Sebelumnya setiap instance punya setInterval 60 detik sendiri, sehingga
+ * halaman beranda yang padat menyalakan puluhan timer yang berbunyi pada detik
+ * yang sama dan memicu render ulang bertumpuk di main thread (INP naik).
+ * Sekarang hanya ada satu interval selama masih ada instance yang aktif.
+ */
+const listeners = new Set<() => void>();
+let ticker: number | null = null;
+
+function startTicker() {
+  if (ticker !== null) return;
+  ticker = window.setInterval(() => {
+    listeners.forEach((listener) => listener());
+  }, 60_000);
+}
+
+function stopTicker() {
+  if (ticker === null) return;
+  window.clearInterval(ticker);
+  ticker = null;
+}
+
+/**
  * Waktu relatif ("46 menit yang lalu") bergantung pada jam saat dirender, jadi
  * server dan klien bisa jatuh di menit yang berbeda dan memicu hydration
  * mismatch. HTML dari server dipertahankan (`suppressHydrationWarning`), lalu
@@ -23,12 +47,17 @@ export function RelativeTime({ date, lang = 'id', className }: RelativeTimeProps
   const [, setTick] = useState(0);
 
   useEffect(() => {
-    setTick((tick) => tick + 1);
-    const interval = window.setInterval(
-      () => setTick((tick) => tick + 1),
-      60_000
-    );
-    return () => window.clearInterval(interval);
+    const notify = () => setTick((tick) => tick + 1);
+
+    listeners.add(notify);
+    startTicker();
+    // Hitung ulang sekali setelah mount supaya jam klien yang dipakai.
+    notify();
+
+    return () => {
+      listeners.delete(notify);
+      if (listeners.size === 0) stopTicker();
+    };
   }, []);
 
   return (

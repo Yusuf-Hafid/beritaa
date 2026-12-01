@@ -237,7 +237,6 @@
     opacity: 0;
     transform: translateY(24px) translateZ(0);
     transition: opacity 0.7s var(--ease-editorial), transform 0.7s var(--ease-editorial);
-    will-change: opacity, transform;
   }
   .reveal.is-visible {
     opacity: 1;
@@ -302,7 +301,6 @@
   .card-media img {
     transition: transform 0.55s var(--ease-editorial);
     transform: translateZ(0);
-    will-change: transform;
     backface-visibility: hidden;
   }
   article:hover .card-media img,
@@ -317,6 +315,18 @@
   }
   .animate-rise {
     animation: rise 0.65s var(--ease-editorial) both;
+  }
+
+  /* ── Text rise (label & judul bagian) ──
+     Hanya opacity + transform (GPU-friendly), jadi tidak ada layout shift.
+     Dipakai terbatas pada label/judul kecil - bukan elemen LCP (judul hero /
+     judul artikel) - dengan durasi singkat agar interaksi tetap responsif. */
+  @keyframes text-rise {
+    from { opacity: 0; transform: translateY(6px) translateZ(0); }
+    to   { opacity: 1; transform: translateY(0) translateZ(0); }
+  }
+  .text-rise {
+    animation: text-rise 0.28s var(--ease-editorial) both;
   }
 
   /* ── Dot pulse ── */
@@ -405,6 +415,10 @@
     opacity: 1;
     pointer-events: auto;
     z-index: 2;
+  }
+  /* Judul slide naik singkat setiap kali slide aktif berganti (autoplay 5s). */
+  .slider__slide.is-active .slider__title {
+    animation: text-rise 0.26s var(--ease-editorial) 0.12s both;
   }
   .slider__media {
     position: absolute;

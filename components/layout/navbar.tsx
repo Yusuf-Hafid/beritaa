@@ -1,12 +1,13 @@
 'use client';
 
+import { memo } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { Container } from '@/components/ui/container';
 import { mainNav } from '@/data/menu';
 import { getCategory } from '@/data/categories';
 import { CategoryIcon } from '@/components/ui/category-icon';
-import type { Article } from '@/lib/types';
+import type { MegaMenuArticle } from '@/lib/types';
 import { useI18n } from '@/components/providers/language-provider';
 
 export function Navbar() {
@@ -43,10 +44,22 @@ export function Navbar() {
 interface MegaMenuItemProps {
   slug: string;
   name: string;
-  articles: Article[];
+  articles: MegaMenuArticle[];
+  active?: boolean;
 }
 
-export function MegaMenuItem({ slug, name, articles }: MegaMenuItemProps) {
+/**
+ * Panel mega menu selalu ter-mount (lihat Header), jadi re-render header saat
+ * kursor berpindah kategori tidak perlu menyentuh 6 panel lain. `memo` membuat
+ * hanya panel yang benar-benar berubah status aktif yang dirender ulang,
+ * sehingga hover tetap ringan (INP).
+ */
+export const MegaMenuItem = memo(function MegaMenuItem({
+  slug,
+  name,
+  articles,
+  active = false,
+}: MegaMenuItemProps) {
   const { t } = useI18n();
   const category = getCategory(slug);
   const categoryArticles = articles.slice(0, 4);
@@ -64,6 +77,7 @@ export function MegaMenuItem({ slug, name, articles }: MegaMenuItemProps) {
         </div>
         <Link
           href={`/${slug}`}
+          tabIndex={active ? undefined : -1}
           className="ml-auto text-kicker font-extrabold uppercase text-teal transition-colors hover:text-brand"
         >
           {t('Lihat semua')}
@@ -79,14 +93,25 @@ export function MegaMenuItem({ slug, name, articles }: MegaMenuItemProps) {
             <Link
               key={article.id}
               href={`/artikel/${article.slug}`}
+              tabIndex={active ? undefined : -1}
               className="group flex gap-3 rounded-[2px] p-2 transition-colors hover:bg-line-soft"
             >
+              {/* Panel sudah ter-mount sejak render server. `lazy` membuat
+                  browser mengambil gambar lebih awal saat panel berada di
+                  viewport (desktop), tetapi tetap berprioritas rendah dan
+                  tidak diunduh di mobile yang menyembunyikan nav (display:none).
+                  width/height + kelas h-14 w-20 menjaga ruang tetap stabil
+                  sehingga tidak ada CLS saat gambar selesai dimuat. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={article.thumbnailUrl}
                 alt={article.thumbnailAlt}
-                className="h-14 w-20 flex-shrink-0 rounded-[2px] object-cover"
+                width={80}
+                height={56}
+                className="h-14 w-20 flex-shrink-0 rounded-[2px] bg-muted object-cover"
                 loading="lazy"
+                decoding="async"
+                draggable={false}
               />
               <div className="min-w-0">
                 <h4 className="line-clamp-2 font-serif text-sm font-bold leading-snug text-ink group-hover:text-brand">
@@ -105,4 +130,4 @@ export function MegaMenuItem({ slug, name, articles }: MegaMenuItemProps) {
       )}
     </div>
   );
-}
+});

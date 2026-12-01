@@ -10,8 +10,20 @@ import {
   LineChart as LineChartIcon,
   TrendingUp,
 } from 'lucide-react';
-import { MarketChart, type HistoryPoint } from '@/components/market-chart';
+import dynamic from 'next/dynamic';
+import type { HistoryPoint } from '@/components/market-chart';
 import { cn } from '@/lib/utils';
+
+// lightweight-charts cukup besar; memuatnya lewat dynamic import agar parse
+// library tidak ikut menahan hidrasi awal (penyebab long task / INP merah).
+const MarketChart = dynamic(
+  () => import('@/components/market-chart').then((mod) => mod.MarketChart),
+  {
+    ssr: false,
+    // Placeholder setinggi grafik asli supaya tidak ada layout shift (CLS).
+    loading: () => <div className="h-[260px] w-full" aria-hidden />,
+  },
+);
 
 type Market = 'nasional' | 'internasional';
 
