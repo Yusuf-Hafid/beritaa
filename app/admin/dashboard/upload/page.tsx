@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ExternalLink, PenLine } from 'lucide-react';
+import { PenLine } from 'lucide-react';
 import { ArticleForm } from '../article-form';
 
 export const metadata: Metadata = {
@@ -19,20 +19,10 @@ export default function UploadArticlePage() {
               Tulis berita baru.
             </h1>
             <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
-              Lengkapi detail berita di bawah. Setelah di-upload, data akan
-              tersimpan di tabel articles Supabase.
+              Lengkapi detail informasi di bawah ini untuk mulai menerbitkan
+              berita terbaru kepada pembaca.
             </p>
           </div>
-
-          <a
-            href="/"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-muted-foreground shadow-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
-          >
-            Lihat situs
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-          </a>
         </div>
 
         <ArticleForm />

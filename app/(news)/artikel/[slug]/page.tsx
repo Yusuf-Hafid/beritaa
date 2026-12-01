@@ -1,6 +1,5 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { CalendarDays, Clock, Tag } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
@@ -140,13 +139,12 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                     {t('Tag:')}
                   </span>
                   {article.tags.map((tag) => (
-                    <Link
+                    <span
                       key={tag}
-                      href="#"
-                      className="rounded-full border border-border px-3 py-1 text-xs font-medium text-foreground transition-colors hover:border-brand hover:text-brand hover:bg-muted/40"
+                      className="rounded-full border border-border px-3 py-1 text-xs font-medium text-foreground"
                     >
                       #{tag}
-                    </Link>
+                    </span>
                   ))}
                 </div>
               </div>

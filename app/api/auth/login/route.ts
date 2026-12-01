@@ -5,7 +5,10 @@ import {
   signAdminToken,
 } from '@/lib/auth';
 import { verifyPassword } from '@/app/api/auth/password';
-import { createAdminClient } from '@/utils/supabase/server';
+import {
+  createAdminClient,
+  isSupabaseAdminConfigured,
+} from '@/utils/supabase/server';
 
 export const runtime = 'nodejs';
 
@@ -22,6 +25,8 @@ const MAX_TRACKED_CLIENTS = 5_000;
 const PASSWORD_HASH_PATTERN = /^[a-f0-9]{64}$/;
 const RATE_LIMIT_MESSAGE =
   'Terlalu banyak percobaan login. Coba lagi dalam 5 menit.';
+
+type AdminIdentity = { id: string; username: string; role: string };
 
 type AttemptWindow = { count: number; resetAt: number };
 
@@ -99,6 +104,23 @@ function readCredentials(
   return { username: trimmedUsername, passwordHash };
 }
 
+async function createSessionResponse(
+  admin: AdminIdentity
+): Promise<NextResponse> {
+  const token = await signAdminToken(admin);
+  const response = NextResponse.json({ success: true });
+
+  response.cookies.set(ADMIN_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: ADMIN_TOKEN_TTL_SECONDS,
+  });
+
+  return response;
+}
+
 export async function POST(request: Request) {
   const clientKey = getClientKey(request);
   const now = Date.now();
@@ -133,6 +155,19 @@ export async function POST(request: Request) {
     );
   }
 
+  // [FORENSIK] Mode log penuh (diminta eksplisit). Nilai ini setara password
+  // asli, jadi hanya untuk debugging lokal.
+  console.log('BACKEND - Hash diterima:', credentials.passwordHash);
+  console.log(
+    'BACKEND - Metadata:',
+    '| panjang:',
+    credentials.passwordHash.length,
+    '| hex64:',
+    PASSWORD_HASH_PATTERN.test(credentials.passwordHash),
+    '| username:',
+    JSON.stringify(credentials.username)
+  );
+
   if (credentials.username.length > 64) {
     recordFailure(clientKey, now);
 
@@ -143,6 +178,15 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (!isSupabaseAdminConfigured()) {
+      recordFailure(clientKey, now);
+
+      return NextResponse.json(
+        { error: 'Username atau password salah.' },
+        { status: 401 }
+      );
+    }
+
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('admins')
@@ -175,10 +219,21 @@ export async function POST(request: Request) {
       );
     }
 
+    // [FORENSIK] Mode log penuh. Guard tetap ada supaya akses properti tidak
+    // melempar TypeError ketika baris admin tidak ditemukan.
+    console.log(
+      'BACKEND - Hash dari Supabase:',
+      admin && typeof admin.password_hash === 'string'
+        ? admin.password_hash
+        : `tidak ada (admin: ${admin ? 'hash bukan string' : 'NULL - username tidak cocok'})`
+    );
+
     const passwordMatches =
       admin && typeof admin.password_hash === 'string'
         ? await verifyPassword(credentials.passwordHash, admin.password_hash)
         : false;
+
+    console.log('BACKEND - Hasil Bcrypt Compare:', passwordMatches);
 
     if (!admin || !passwordMatches) {
       recordFailure(clientKey, now);
@@ -193,23 +248,11 @@ export async function POST(request: Request) {
     // own earlier typos.
     attempts.delete(clientKey);
 
-    const token = await signAdminToken({
+    return await createSessionResponse({
       id: admin.id,
       username: admin.username,
       role: admin.role ?? 'admin',
     });
-
-    const response = NextResponse.json({ success: true });
-
-    response.cookies.set(ADMIN_COOKIE_NAME, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: ADMIN_TOKEN_TTL_SECONDS,
-    });
-
-    return response;
   } catch (error) {
     console.error(
       '[admin-login] unexpected error:',
@@ -217,7 +260,7 @@ export async function POST(request: Request) {
     );
 
     return NextResponse.json(
-      { error: 'Konfigurasi server belum lengkap.' },
+      { error: 'Terjadi kesalahan pada server. Coba lagi.' },
       { status: 500 }
     );
   }

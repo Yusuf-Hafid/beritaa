@@ -54,6 +54,20 @@ export function LoginForm() {
     try {
       const passwordHash = await hashPasswordForTransport(password);
 
+      // [FORENSIK] Mode log penuh (diminta eksplisit): SHA-256 hex ini setara
+      // dengan password asli, jadi baris ini hanya untuk debugging lokal dan
+      // wajib dicabut sebelum deploy.
+      console.log('FRONTEND - Hash yang dikirim:', passwordHash);
+      console.log(
+        'FRONTEND - Metadata:',
+        '| panjang:',
+        passwordHash.length,
+        '| hex64:',
+        /^[a-f0-9]{64}$/.test(passwordHash),
+        '| username:',
+        JSON.stringify(trimmedUsername)
+      );
+
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

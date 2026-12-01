@@ -1,11 +1,9 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Container } from '@/components/ui/container';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 import { ArticleCard } from '@/components/news/article-card';
 import { Sidebar } from '@/components/news/sidebar';
-import { Pagination } from '@/components/news/pagination';
 import { getCategory, categories } from '@/data/categories';
 import { getArticlesByCategory } from '@/lib/get-articles';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -90,22 +88,21 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
               <div
                 className="mt-6 flex flex-wrap gap-2"
                 role="list"
-                aria-label={t('Filter sub-topik')}
+                aria-label={t('Topik')}
               >
                 {subTopiks.map((topik, idx) => (
-                  <Link
+                  <span
                     key={topik}
-                    href="#"
                     role="listitem"
                     className={cn(
-                      'rounded-full px-4 py-2 text-xs font-extrabold uppercase tracking-[0.1em] transition-all',
+                      'rounded-full px-4 py-2 text-xs font-extrabold uppercase tracking-[0.1em]',
                       idx === 0
                         ? 'bg-white text-neutral-900 shadow-lg'
-                        : 'border border-white/20 text-white/85 hover:bg-white/10'
+                        : 'border border-white/20 text-white/85'
                     )}
                   >
                     {topik}
-                  </Link>
+                  </span>
                 ))}
               </div>
             )}
@@ -135,15 +132,6 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
                       priority={index === 0}
                     />
                   ))}
-                </div>
-                <div className="mt-10">
-                  <Pagination
-                    currentPage={1}
-                    totalPages={Math.max(
-                      1,
-                      Math.ceil(categoryArticles.length / 10),
-                    )}
-                  />
                 </div>
               </>
             )}

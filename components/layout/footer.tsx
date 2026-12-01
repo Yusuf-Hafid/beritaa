@@ -1,19 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { Facebook, Instagram, Twitter, Youtube, Rss, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { footerLinkGroups } from '@/data/menu';
 import { categories } from '@/data/categories';
 import { useI18n } from '@/components/providers/language-provider';
-
-const socialLinks = [
-  { label: 'Facebook', href: '#', icon: Facebook },
-  { label: 'Instagram', href: '#', icon: Instagram },
-  { label: 'Twitter / X', href: '#', icon: Twitter },
-  { label: 'YouTube', href: '#', icon: Youtube },
-  { label: 'RSS', href: '#', icon: Rss },
-];
 
 export function Footer() {
   const { t } = useI18n();
@@ -56,24 +48,6 @@ export function Footer() {
             <p className="mt-5 max-w-xs text-sm leading-relaxed text-muted-foreground">
               {t('Portal berita terkini Indonesia yang menyajikan liputan mendalam, akurat, dan terpercaya dari Sabang sampai Merauke.')}
             </p>
-
-            {/* Social links */}
-            <div className="mt-6 flex items-center gap-2">
-              {socialLinks.map((social) => {
-                const Icon = social.icon;
-                return (
-                  <a
-                    key={social.label}
-                    href={social.href}
-                    aria-label={social.label}
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-muted-foreground ring-1 ring-border transition-all duration-200 hover:bg-brand hover:text-brand-foreground hover:ring-brand"
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden />
-                  </a>
-                );
-              })}
-            </div>
-
           </div>
 
           {/* Link groups */}
@@ -135,12 +109,6 @@ export function Footer() {
             <span>{t('Media. Hak cipta dilindungi undang-undang.')}</span>
           </p>
           <div className="flex items-center gap-5">
-            <a href="#" className="transition-colors hover:text-brand">
-              {t('Kebijakan Privasi')}
-            </a>
-            <a href="#" className="transition-colors hover:text-brand">
-              {t('Syarat & Ketentuan')}
-            </a>
             <Link href="/pedoman-media" className="transition-colors hover:text-brand">
               {t('Pedoman Media Siber')}
             </Link>

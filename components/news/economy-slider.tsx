@@ -42,15 +42,11 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
   const hasMultiple = total > 1;
 
   // Geser otomatis tiap 5 detik, berhenti saat pengguna berinteraksi.
+  // Preferensi reduced-motion tidak mematikan pergantian slide: CSS global
+  // sudah mempersingkat transisinya, jadi konten tetap berganti tanpa animasi
+  // yang mengganggu (mis. saat Android memakai mode hemat daya).
   useEffect(() => {
     if (!hasMultiple || autoplayPaused) return;
-
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
 
     const timer = window.setInterval(() => {
       setDirection('next');
