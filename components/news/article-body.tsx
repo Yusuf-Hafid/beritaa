@@ -41,8 +41,10 @@ export function ArticleBody({ content, className }: ArticleBodyProps) {
                 <img
                   src={block.imageUrl}
                   alt={block.imageAlt ?? ''}
-                  className="w-full rounded-xl shadow-card"
+                  className="w-full rounded-xl bg-muted shadow-card"
                   loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
                 />
                 {block.caption && (
                   <figcaption className="text-center text-xs text-muted-warm">

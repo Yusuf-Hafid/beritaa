@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import Image from 'next/image';
 import { Flame, BookmarkPlus, TrendingUp } from 'lucide-react';
 import { getAllArticles, getPopularArticles } from '@/lib/get-articles';
 import { categories } from '@/data/categories';
 import { CategoryIcon } from '@/components/ui/category-icon';
+import { MediaThumbnail } from '@/components/news/media-thumbnail';
 import { formatWaktuRelatif } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -94,10 +94,9 @@ export async function Sidebar({ className }: SidebarProps) {
               className="group grid grid-cols-[4.5rem_1fr] gap-3 py-3.5"
             >
               <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted flex-shrink-0 shadow-sm">
-                <Image
+                <MediaThumbnail
                   src={article.thumbnailUrl}
                   alt={article.thumbnailAlt}
-                  fill
                   sizes="72px"
                   className="object-cover transition-transform duration-500 group-hover:scale-105"
                 />

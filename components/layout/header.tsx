@@ -31,12 +31,28 @@ export function Header({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchZoomed, setSearchZoomed] = useState(false);
+  // Thumbnail mega menu dimuat bertahap setelah halaman idle, bukan 32
+  // request sekaligus saat load awal. Ini menjaga LCP dan mengurangi risiko
+  // koneksi gambar eksternal di-reset oleh host penerbit.
+  const [megaImagesReady, setMegaImagesReady] = useState(false);
   const pathname = usePathname();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const start = () => setMegaImagesReady(true);
+
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(start, { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+
+    const id = window.setTimeout(start, 900);
+    return () => window.clearTimeout(id);
   }, []);
 
   // Header lives in the layout, so its state survives client-side navigation.
@@ -170,6 +186,8 @@ export function Header({
                           EMPTY_ARTICLES
                         }
                         active={activeMega === item.href}
+                        order={index}
+                        preloadReady={megaImagesReady}
                       />
                     )}
                   </div>

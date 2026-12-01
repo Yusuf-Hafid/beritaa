@@ -3,11 +3,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getCategory } from '@/data/categories';
+import { MediaThumbnail } from '@/components/news/media-thumbnail';
 import { RelativeTime } from '@/components/shared/relative-time';
 import type { SearchIndexItem } from '@/lib/types';
 import { useI18n } from '@/components/providers/language-provider';
@@ -74,8 +74,10 @@ export function SearchBar({
   const keyword = normalize(query);
 
   const results = useMemo(() => {
-    // Empty input lists every article so the dropdown is useful on focus.
-    if (!keyword) return items;
+    // Empty input lists the latest articles so the dropdown is useful on focus.
+    // Selalu batasi jumlah hasil: tanpa query, jangan render seluruh indeks
+    // (bisa puluhan gambar sekaligus dan memicu lonjakan koneksi).
+    if (!keyword) return items.slice(0, maxResults);
     return items
       .filter((item) => {
         const categoryName =
@@ -238,13 +240,14 @@ export function SearchBar({
                         index === activeIndex ? 'bg-muted' : 'hover:bg-muted/60',
                       )}
                     >
-                      <Image
-                        src={item.thumbnailUrl}
-                        alt=""
-                        width={44}
-                        height={44}
-                        className="h-11 w-11 flex-shrink-0 rounded-md object-cover"
-                      />
+                      <div className="relative h-11 w-11 flex-shrink-0 overflow-hidden rounded-md bg-muted">
+                        <MediaThumbnail
+                          src={item.thumbnailUrl}
+                          alt=""
+                          sizes="44px"
+                          className="object-cover"
+                        />
+                      </div>
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           {category && (

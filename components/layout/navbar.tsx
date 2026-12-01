@@ -1,6 +1,6 @@
 'use client';
 
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { Container } from '@/components/ui/container';
@@ -46,6 +46,70 @@ interface MegaMenuItemProps {
   name: string;
   articles: MegaMenuArticle[];
   active?: boolean;
+  order?: number;
+  preloadReady?: boolean;
+}
+
+interface MegaMenuThumbProps {
+  src: string;
+  alt: string;
+  delay: number;
+  active: boolean;
+  preloadReady: boolean;
+}
+
+/**
+ * Thumbnail mega menu dimuat bertahap. Panel tetap ter-mount, tetapi request
+ * gambar disebar setelah idle agar tidak menabrak LCP/hero dan tidak memicu
+ * puluhan koneksi eksternal sekaligus. Saat kategorinya di-hover, keempat
+ * thumbnail langsung dimuat tanpa menunggu jadwal.
+ */
+function MegaMenuThumb({
+  src,
+  alt,
+  delay,
+  active,
+  preloadReady,
+}: MegaMenuThumbProps) {
+  const [visible, setVisible] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!active && !preloadReady) return;
+
+    if (active) {
+      setVisible(true);
+      return;
+    }
+
+    const timer = window.setTimeout(() => setVisible(true), delay);
+    return () => window.clearTimeout(timer);
+  }, [active, delay, preloadReady]);
+
+  if (failed || !visible || src.trim().length === 0) {
+    return (
+      <span
+        className="h-14 w-20 flex-shrink-0 rounded-[2px] bg-muted"
+        aria-hidden
+      />
+    );
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      width={80}
+      height={56}
+      className="h-14 w-20 flex-shrink-0 rounded-[2px] bg-muted object-cover"
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      draggable={false}
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 /**
@@ -59,6 +123,8 @@ export const MegaMenuItem = memo(function MegaMenuItem({
   name,
   articles,
   active = false,
+  order = 0,
+  preloadReady = false,
 }: MegaMenuItemProps) {
   const { t } = useI18n();
   const category = getCategory(slug);
@@ -89,29 +155,23 @@ export const MegaMenuItem = memo(function MegaMenuItem({
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-          {categoryArticles.map((article) => (
+          {categoryArticles.map((article, index) => (
             <Link
               key={article.id}
               href={`/artikel/${article.slug}`}
               tabIndex={active ? undefined : -1}
               className="group flex gap-3 rounded-[2px] p-2 transition-colors hover:bg-line-soft"
             >
-              {/* Panel sudah ter-mount sejak render server. `lazy` membuat
-                  browser mengambil gambar lebih awal saat panel berada di
-                  viewport (desktop), tetapi tetap berprioritas rendah dan
-                  tidak diunduh di mobile yang menyembunyikan nav (display:none).
-                  width/height + kelas h-14 w-20 menjaga ruang tetap stabil
-                  sehingga tidak ada CLS saat gambar selesai dimuat. */}
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              {/* Panel sudah ter-mount sejak render server. Request gambar
+                  disebar (order kategori + urutan artikel) agar tidak menjadi
+                  lonjakan puluhan koneksi; ukuran tetap h-14 w-20 sehingga
+                  tidak ada CLS saat gambar muncul. */}
+              <MegaMenuThumb
                 src={article.thumbnailUrl}
                 alt={article.thumbnailAlt}
-                width={80}
-                height={56}
-                className="h-14 w-20 flex-shrink-0 rounded-[2px] bg-muted object-cover"
-                loading="lazy"
-                decoding="async"
-                draggable={false}
+                delay={(order * 4 + index) * 75}
+                active={active}
+                preloadReady={preloadReady}
               />
               <div className="min-w-0">
                 <h4 className="line-clamp-2 font-serif text-sm font-bold leading-snug text-ink group-hover:text-brand">

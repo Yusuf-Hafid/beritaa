@@ -268,6 +268,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
                         sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px"
                         className="object-cover transition-transform duration-700 ease-editorial group-hover/slide:scale-[1.03]"
                         priority={index === 0}
+                        referrerPolicy="no-referrer"
                         onError={() =>
                           setFailedImages((previous) => ({
                             ...previous,

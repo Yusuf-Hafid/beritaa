@@ -21,6 +21,12 @@ interface MediaThumbnailProps {
   className?: string;
 }
 
+interface FailureState {
+  src: string;
+  attempt: number;
+  failed: boolean;
+}
+
 function ThumbnailFallback({ alt }: { alt: string }) {
   return (
     <div
@@ -46,23 +52,51 @@ export function MediaThumbnail({
   priority = false,
   className,
 }: MediaThumbnailProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  // Satu retry terkontrol untuk reset koneksi sesaat. Setelah itu fallback,
+  // jadi tidak ada request berulang tanpa batas.
+  const [failure, setFailure] = useState<FailureState>({
+    src,
+    attempt: 0,
+    failed: false,
+  });
   const imageRef = useRef<HTMLImageElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  const failed = src.trim().length === 0 || failedSrc === src;
+  const failureForSrc = failure.src === src ? failure : null;
+  const attempt = failureForSrc?.attempt ?? 0;
+  const failed =
+    src.trim().length === 0 || Boolean(failureForSrc?.failed);
+
+  const handleImageError = () => {
+    setFailure((previous) => {
+      const current =
+        previous.src === src
+          ? previous
+          : { src, attempt: 0, failed: false };
+
+      if (current.failed) return current;
+
+      if (current.attempt === 0) {
+        return { src, attempt: 1, failed: false };
+      }
+
+      return { src, attempt: current.attempt, failed: true };
+    });
+  };
 
   useEffect(() => {
     const image = imageRef.current;
 
+    // Gambar yang sudah gagal sebelum hidrasi (mis. hasil cache) tidak selalu
+    // memicu onError lagi; langsung tampilkan fallback agar tidak request ulang.
     if (image?.complete && image.naturalWidth === 0) {
-      setFailedSrc(src);
+      setFailure({ src, attempt: 1, failed: true });
     }
 
     if (videoRef.current?.error) {
-      setFailedSrc(src);
+      setFailure({ src, attempt: 0, failed: true });
     }
-  }, [src]);
+  }, [src, attempt]);
 
   if (failed) {
     return <ThumbnailFallback alt={alt} />;
@@ -78,7 +112,7 @@ export function MediaThumbnail({
         playsInline
         preload="metadata"
         aria-label={alt}
-        onError={() => setFailedSrc(src)}
+        onError={() => setFailure({ src, attempt: 0, failed: true })}
         onClick={(event) => {
           // Cards wrap the thumbnail in a <Link>; keep control clicks local.
           event.preventDefault();
@@ -91,13 +125,15 @@ export function MediaThumbnail({
 
   return (
     <Image
+      key={`${src}-${attempt}`}
       ref={imageRef}
       src={src}
       alt={alt}
       fill
       sizes={sizes}
       priority={priority}
-      onError={() => setFailedSrc(src)}
+      referrerPolicy="no-referrer"
+      onError={handleImageError}
       className={className}
     />
   );
