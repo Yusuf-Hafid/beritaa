@@ -66,7 +66,6 @@ export const footerLinkGroups = [
   {
     title: 'Layanan',
     links: [
-      { label: 'Langganan', href: '/langganan' },
       { label: 'Iklan', href: '/iklan' },
       { label: 'Arsip', href: '/arsip' },
     ],

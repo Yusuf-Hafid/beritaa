@@ -11,6 +11,7 @@ import { RelatedNews } from '@/components/news/related-news';
 import { Sidebar } from '@/components/news/sidebar';
 import { getCategory } from '@/data/categories';
 import { getArticleBySlug, getRelatedArticles } from '@/lib/get-articles';
+import { getNewsArticleBySlug } from '@/lib/gnews';
 import { getServerI18n } from '@/lib/i18n/server';
 import { formatTanggal } from '@/lib/format';
 
@@ -20,7 +21,7 @@ interface ArticlePageProps {
 
 export async function generateMetadata({ params }: ArticlePageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = await getArticleBySlug(slug);
+  const article = await getNewsArticleBySlug(slug, 'id', { enrich: false });
   if (!article) return {};
   return {
     title: article.title,

@@ -234,10 +234,10 @@ export function Header({
 
             {/* Subscribe CTA */}
             <Link
-              href="/langganan"
+              href="/newsletter"
               className="hidden cursor-pointer whitespace-nowrap items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-all duration-200 hover:bg-brand-dark hover:shadow-glow-brand lg:inline-flex"
             >
-              {t('Langganan')}
+              {t('NEWSLETTER')}
             </Link>
 
             {/* Mobile menu toggle */}
@@ -285,13 +285,13 @@ export function Header({
                   </li>
                 ))}
               </ul>
-              <div className="mt-4 border-t border-border pt-4">
+              <div className="mt-4 border-t border-border pt-4 flex flex-col gap-2">
                 <Link
-                  href="/langganan"
+                  href="/newsletter"
                   onClick={() => setMobileOpen(false)}
                   className="block w-full cursor-pointer rounded-full bg-brand py-2.5 text-center text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-colors hover:bg-brand-dark"
                 >
-                  {t('Langganan')}
+                  {t('NEWSLETTER')}
                 </Link>
               </div>
             </nav>

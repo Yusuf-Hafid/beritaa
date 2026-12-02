@@ -1852,7 +1852,12 @@ async function fetchCurrentsFeed(
   request: FeedRequest,
   category: CategorySlug,
 ): Promise<FallbackOutcome> {
-  const key = process.env.CURRENTS_API_KEY?.trim();
+  // Currents API memakai header `Authorization: Bearer <apiKey>`; proyek ini
+  // menyimpan kuncinya sebagai `CURRENT_API_KEY` (`.env.local`), sedangkan
+  // nama `CURRENTS_API_KEY` hanya dipertahankan untuk kompatibilitas.
+  const key =
+    process.env.CURRENT_API_KEY?.trim() ||
+    process.env.CURRENTS_API_KEY?.trim();
   if (!key || isProviderBlocked('currents')) return { status: 'unavailable' };
 
   const url = new URL(`${CURRENTS_API}/${request.q ? 'search' : 'latest-news'}`);
@@ -2192,16 +2197,43 @@ async function requestFeed(
   }
 
   // Kategori & gabungan: RSS tetap utama. Berita NYT digabung untuk
-  // Internasional (dan beranda), lalu dideduplikasi dan diurutkan terbaru.
+  // Internasional (dan beranda). Kategori lain tidak berubah.
   const includeNyt = category === 'internasional' || !request.category;
-  const [rssArticles, nytWorld] = await Promise.all([
+  const includeCurrents = category === 'internasional';
+  const [rssArticles, nytWorld, currents] = await Promise.all([
     requestRss(request),
     includeNyt ? requestNytWorld() : Promise.resolve<Article[]>([]),
+    includeCurrents
+      ? fetchCurrentsFeed(request, category)
+      : Promise.resolve<FallbackOutcome>({ status: 'unavailable' }),
   ]);
-  const merged = sortByDate(dedupe([...rssArticles, ...nytWorld])).slice(
-    0,
-    MAX_CANDIDATES,
-  );
+
+  const currentsArticles = currents.status === 'ok' ? currents.articles : [];
+  let merged: Article[];
+
+  if (includeCurrents) {
+    // Internasional: Currents API (`world`) mengisi separuh slot, RSS/NYT
+    // separuh lainnya. Dengan begitu berita dunia dari API benar-benar tampil,
+    // kategori tidak didominasi satu sumber, dan tetap urut terbaru.
+    const apiSlots = Math.ceil(MAX_ARTICLES / 2);
+    const baseArticles = sortByDate(
+      dedupe([...rssArticles, ...nytWorld]),
+    ).slice(0, MAX_ARTICLES - apiSlots);
+    const apiArticles = sortByDate(dedupe(currentsArticles)).slice(
+      0,
+      apiSlots,
+    );
+
+    merged = sortByDate(dedupe([...baseArticles, ...apiArticles])).slice(
+      0,
+      MAX_ARTICLES,
+    );
+  } else {
+    merged = sortByDate(dedupe([...rssArticles, ...nytWorld])).slice(
+      0,
+      MAX_CANDIDATES,
+    );
+  }
 
   if (merged.length > 0) {
     const result = await finish(merged);
@@ -2305,10 +2337,11 @@ function titleFromSlug(slug: string): string {
 /* ------------------------------------------------------------------------- *
  * Isi penuh halaman detail
  *
- * Hanya Antara, CNN Indonesia, dan Detik yang diizinkan. Halaman sumber
- * diambil sekali per URL (cache 6 jam), lalu paragrafnya diekstrak. Bila
- * gagal, artikel tetap memakai ringkasan asli — tidak ada isi yang dikarang.
- * Tempo sengaja tidak diambil karena halaman artikelnya menolak akses (403).
+ * Hanya Antara, CNN Indonesia, Detik, dan Sindonews (sumber berita dunia
+ * dari Currents API) yang diizinkan. Halaman sumber diambil sekali per URL
+ * (cache 6 jam), lalu paragrafnya diekstrak. Bila gagal, artikel tetap
+ * memakai ringkasan asli — tidak ada isi yang dikarang. Tempo sengaja tidak
+ * diambil karena halaman artikelnya menolak akses (403).
  * ------------------------------------------------------------------------- */
 
 const FULLTEXT_CACHE_TTL = 6 * 60 * 60_000;
@@ -2316,8 +2349,10 @@ const FULLTEXT_FAILURE_TTL = 15 * 60_000;
 const FULLTEXT_MAX_PARAGRAPHS = 30;
 const FULLTEXT_MAX_CHARS = 18_000;
 const FULLTEXT_MIN_CHARS = 300;
+/** Timeout singkat untuk fetch fulltext (ms) — hindari stuck di SSR. */
+const FULLTEXT_TIMEOUT_MS = 8000;
 
-type FullTextSource = 'antara' | 'cnn' | 'detik';
+type FullTextSource = 'antara' | 'cnn' | 'detik' | 'sindonews';
 
 const PAGE_HEADERS = {
   accept: 'text/html,application/xhtml+xml',
@@ -2341,6 +2376,9 @@ function fullTextSource(url: string): FullTextSource | null {
     }
     if (host === 'detik.com' || host.endsWith('.detik.com')) {
       return 'detik';
+    }
+    if (host === 'sindonews.com' || host.endsWith('.sindonews.com')) {
+      return 'sindonews';
     }
   } catch {
     return null;
@@ -2398,6 +2436,12 @@ function extractBodyHtml(
       findDivHtml(html, (tag) =>
         /class=["'][^"']*detail__body-text[^"']*["']/i.test(tag),
       )
+    );
+  }
+
+  if (source === 'sindonews') {
+    return findDivHtml(html, (tag) =>
+      /id=["']detail-desc["']/i.test(tag),
     );
   }
 
@@ -2566,46 +2610,58 @@ async function fetchFullTextData(
   source: FullTextSource,
 ): Promise<FullTextData | null> {
   try {
-    const response = await fetch(url, {
-      next: { revalidate: NEWS_REVALIDATE },
-      headers: PAGE_HEADERS,
-      signal: AbortSignal.timeout(8000),
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), FULLTEXT_TIMEOUT_MS);
 
-    if (!response.ok) {
-      console.warn(`[fulltext] HTTP ${response.status} untuk ${url}`);
+    try {
+      const response = await fetch(url, {
+        next: { revalidate: NEWS_REVALIDATE },
+        headers: PAGE_HEADERS,
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        console.warn(`[fulltext] HTTP ${response.status} untuk ${url}`);
+        return null;
+      }
+
+      const html = await response.text();
+      const bodyHtml = extractBodyHtml(html, source);
+      if (!bodyHtml) return null;
+
+      const paragraphs = paragraphsFromHtml(bodyHtml);
+      if (paragraphs.length === 0) return null;
+
+      const content: ArticleContent[] = [];
+      let totalChars = 0;
+
+      for (const paragraph of paragraphs) {
+        if (content.length >= FULLTEXT_MAX_PARAGRAPHS) break;
+        if (totalChars + paragraph.length > FULLTEXT_MAX_CHARS) break;
+
+        content.push({ type: 'paragraph', text: paragraph });
+        totalChars += paragraph.length;
+      }
+
+      if (totalChars < FULLTEXT_MIN_CHARS) return null;
+
+      return {
+        content,
+        authorName: extractAuthorName(html) ?? undefined,
+      };
+    } catch (error) {
+      // Log ringkas: timeout/abort tidak perlu dump stack trace
+      const msg = error instanceof Error ? error.message : 'unknown error';
+      const isTimeout = msg.includes('timeout') || msg.includes('Aborted') || msg.includes('TERMINATED');
+      if (!isTimeout) {
+        console.warn(`[fulltext] gagal mengambil ${url}: ${msg}`);
+      }
       return null;
+    } finally {
+      clearTimeout(timeoutId);
     }
-
-    const html = await response.text();
-    const bodyHtml = extractBodyHtml(html, source);
-    if (!bodyHtml) return null;
-
-    const paragraphs = paragraphsFromHtml(bodyHtml);
-    if (paragraphs.length === 0) return null;
-
-    const content: ArticleContent[] = [];
-    let totalChars = 0;
-
-    for (const paragraph of paragraphs) {
-      if (content.length >= FULLTEXT_MAX_PARAGRAPHS) break;
-      if (totalChars + paragraph.length > FULLTEXT_MAX_CHARS) break;
-
-      content.push({ type: 'paragraph', text: paragraph });
-      totalChars += paragraph.length;
-    }
-
-    if (totalChars < FULLTEXT_MIN_CHARS) return null;
-
-    return {
-      content,
-      authorName: extractAuthorName(html) ?? undefined,
-    };
-  } catch (error) {
-    console.warn(
-      `[fulltext] gagal mengambil ${url}:`,
-      error instanceof Error ? error.message : 'unknown error',
-    );
+  } catch {
+    // Outer try-catch for any unexpected errors
     return null;
   }
 }
@@ -2698,8 +2754,9 @@ async function enrichArticleWithFullText(article: Article): Promise<Article> {
 async function finalizeArticleForDetail(
   article: Article,
   lang: string,
+  enrich = true,
 ): Promise<Article | null> {
-  const enriched = await enrichArticleWithFullText(article);
+  const enriched = enrich ? await enrichArticleWithFullText(article) : article;
   if (!isPublishableArticle(enriched)) return null;
 
   rememberArticle(enriched);
@@ -2709,20 +2766,23 @@ async function finalizeArticleForDetail(
 export async function getNewsArticleBySlug(
   slug: string,
   lang = 'id',
+  options: { enrich?: boolean } = {},
 ): Promise<Article | null> {
   if (!isNewsArticleSlug(slug)) return null;
+
+  const { enrich = true } = options;
 
   // Artikel yang baru dirender di beranda/kartu selalu ditemukan lebih dulu,
   // sehingga klik kartu tidak berakhir 404 saat feed sudah berganti.
   const remembered = cachedArticleBySlug(slug);
   if (remembered) {
-    return finalizeArticleForDetail(remembered, lang);
+    return finalizeArticleForDetail(remembered, lang, enrich);
   }
 
   const pool = await getAllNewsArticles(lang);
   const cached = pool.find((article) => article.slug === slug);
   if (cached) {
-    return finalizeArticleForDetail(cached, lang);
+    return finalizeArticleForDetail(cached, lang, enrich);
   }
 
   const query = titleFromSlug(slug);
@@ -2735,7 +2795,7 @@ export async function getNewsArticleBySlug(
   });
   const found = articles.find((article) => article.slug === slug);
 
-  return found ? finalizeArticleForDetail(found, lang) : null;
+  return found ? finalizeArticleForDetail(found, lang, enrich) : null;
 }
 
 /** Halaman detail menerjemahkan lebih banyak paragraf daripada kartu feed. */

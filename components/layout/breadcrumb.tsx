@@ -13,9 +13,15 @@ export interface BreadcrumbItem {
 interface BreadcrumbProps {
   items: BreadcrumbItem[];
   className?: string;
+  /** Warna item terakhir (halaman aktif) saat breadcrumb berada di atas latar gelap. */
+  currentClassName?: string;
 }
 
-export function Breadcrumb({ items, className }: BreadcrumbProps) {
+export function Breadcrumb({
+  items,
+  className,
+  currentClassName,
+}: BreadcrumbProps) {
   const { t } = useI18n();
 
   return (
@@ -46,7 +52,9 @@ export function Breadcrumb({ items, className }: BreadcrumbProps) {
                 <span
                   className={cn(
                     'font-semibold',
-                    isLast ? 'text-foreground' : 'text-muted-foreground',
+                    isLast
+                      ? (currentClassName ?? 'text-foreground')
+                      : 'text-muted-foreground',
                   )}
                   aria-current={isLast ? 'page' : undefined}
                 >
