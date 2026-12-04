@@ -24,6 +24,7 @@ export function BreakingTickerClient({ items }: BreakingTickerClientProps) {
       className="border-b border-border bg-ink text-paper"
       role="region"
       aria-label={t('Berita breaking')}
+      data-print="hide"
     >
       <Container>
         <div className="flex items-center gap-3 py-2">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -16,14 +16,56 @@ import { cn } from '@/lib/utils';
 
 // lightweight-charts cukup besar; memuatnya lewat dynamic import agar parse
 // library tidak ikut menahan hidrasi awal (penyebab long task / INP merah).
+// Pemuatan dibungkus retry agar kegagalan chunk sesaat (ChunkLoadError) tidak
+// langsung gagal, plus boundary di bawah menangkap kegagalan permanen.
+function loadMarketChartModule() {
+  return import('@/components/market-chart').then((mod) => mod.MarketChart);
+}
+
+function retryImport<T>(factory: () => Promise<T>, attempts = 3): Promise<T> {
+  return factory().catch((error) => {
+    if (attempts <= 1) throw error;
+    return new Promise<T>((resolve) => setTimeout(resolve, 400)).then(() =>
+      retryImport(factory, attempts - 1),
+    );
+  });
+}
+
 const MarketChart = dynamic(
-  () => import('@/components/market-chart').then((mod) => mod.MarketChart),
+  () => retryImport(loadMarketChartModule),
   {
     ssr: false,
     // Placeholder setinggi grafik asli supaya tidak ada layout shift (CLS).
-    loading: () => <div className="h-[260px] w-full" aria-hidden />,
+    loading: () => (
+      <div className="h-[260px] w-full animate-pulse rounded-lg bg-muted/40" aria-hidden />
+    ),
   },
 );
+
+// Boundary aman: bila chunk gagal dimuat secara permanen, tampilkan fallback
+// statis tanpa mengekspos error ke pengguna (CLS tetap 0).
+class ChartErrorBoundary extends Component<
+  { children: ReactNode; fallback: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line no-console
+      console.warn('MarketChart gagal dimuat:', error);
+    }
+  }
+
+  render() {
+    if (this.state.hasError) return this.props.fallback;
+    return this.props.children;
+  }
+}
 
 type Market = 'nasional' | 'internasional';
 
@@ -510,10 +552,19 @@ export function MarketDashboard() {
                 </div>
 
                 {activeStock.history.length > 0 ? (
-                  <MarketChart
-                    points={activeStock.history}
-                    positive={activeStock.isUp}
-                  />
+                  <ChartErrorBoundary
+                    key={activeStock.symbol}
+                    fallback={
+                      <div className="flex h-[260px] items-center justify-center px-4 text-center text-sm text-muted-foreground">
+                        Grafik belum tersedia.
+                      </div>
+                    }
+                  >
+                    <MarketChart
+                      points={activeStock.history}
+                      positive={activeStock.isUp}
+                    />
+                  </ChartErrorBoundary>
                 ) : (
                   <div className="flex h-[260px] items-center justify-center px-4 text-center text-sm text-muted-foreground">
                     Grafik belum tersedia.

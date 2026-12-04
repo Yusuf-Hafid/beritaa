@@ -8,7 +8,6 @@ import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getCategory } from '@/data/categories';
 import { MediaThumbnail } from '@/components/news/media-thumbnail';
-import { RelativeTime } from '@/components/shared/relative-time';
 import type { SearchIndexItem } from '@/lib/types';
 import { useI18n } from '@/components/providers/language-provider';
 
@@ -38,6 +37,13 @@ interface SearchBarProps extends React.InputHTMLAttributes<HTMLInputElement> {
   /** Reports the focus-zoom state so the header can free room for the wider field. */
   onZoomChange?: (zoomed: boolean) => void;
   dropdownClassName?: string;
+  /**
+   * Id stabil untuk listbox hasil. Header dirender dua kali oleh stream
+   * (fallback Suspense + konten), dan `useId` berbasis posisi pohon memberi
+   * id berbeda antara server dan client. Pemanggil yang bisa muncul ganda
+   * mengirim id tetap agar `aria-controls` selalu identik.
+   */
+  listboxId?: string;
 }
 
 export function SearchBar({
@@ -48,6 +54,7 @@ export function SearchBar({
   expandOnDesktop,
   onZoomChange,
   dropdownClassName,
+  listboxId,
   onChange,
   onKeyDown,
   onFocus,
@@ -55,7 +62,9 @@ export function SearchBar({
 }: SearchBarProps) {
   const router = useRouter();
   const { t, lang } = useI18n();
-  const listId = useId();
+  // Cadangan bila pemanggil tidak mengirim id tetap.
+  const generatedListId = useId();
+  const listId = listboxId ?? generatedListId;
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -210,8 +219,8 @@ export function SearchBar({
       {isOpen && (
         <div
           className={cn(
-            'absolute left-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border bg-card shadow-lift animate-slide-up',
-            compact ? 'w-72' : 'right-0',
+            'absolute inset-x-0 top-full z-50 mt-2 max-w-full overflow-x-hidden overflow-hidden rounded-xl border border-border bg-card shadow-lift animate-slide-up',
+            compact ? 'w-72 max-w-[calc(100vw-2rem)]' : 'right-0',
             dropdownClassName,
           )}
         >
@@ -258,9 +267,6 @@ export function SearchBar({
                               {t(category.name)}
                             </span>
                           )}
-                          <span className="text-[0.5rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
-                            <RelativeTime date={item.publishedAt} lang={lang} />
-                          </span>
                         </span>
                         <span className="mt-0.5 block line-clamp-2 font-serif text-sm font-bold leading-snug text-foreground">
                           {item.title}

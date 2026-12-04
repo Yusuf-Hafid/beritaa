@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -60,21 +61,31 @@ export function LanguageProvider({
       if (!isSupportedLanguage(next) || next === activeLang.current) return;
 
       activeLang.current = next;
-      setLang(next);
-      setPending(true);
       document.cookie = `${LANGUAGE_COOKIE}=${next}; path=/; max-age=${COOKIE_MAX_AGE}; samesite=lax`;
+
+      // Perubahan bahasa tidak boleh memblokir interaksi (INP): state dan
+      // refresh RSC dijadwalkan sebagai transition agar UI tetap responsif.
+      startTransition(() => {
+        setLang(next);
+        setPending(true);
+      });
 
       void fetch(`/api/i18n?lang=${next}`)
         .then((response) => (response.ok ? response.json() : null))
         .then((payload: { messages?: Record<string, string> } | null) => {
-          if (payload?.messages) setMessages(payload.messages);
+          const nextMessages = payload?.messages;
+          if (nextMessages) {
+            startTransition(() => setMessages(nextMessages));
+          }
         })
         .catch(() => {
           // Kamus gagal dimuat: teks lama tetap tampil, cookie tetap tersimpan.
         })
         .finally(() => {
-          setPending(false);
-          router.refresh();
+          startTransition(() => {
+            setPending(false);
+            router.refresh();
+          });
         });
     },
     [router],

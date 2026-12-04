@@ -29,6 +29,8 @@ export interface NytRawArticle {
 interface NytMultimedia {
   url?: string;
   format?: string;
+  width?: number;
+  height?: number;
 }
 
 interface NytTopStory {
@@ -126,11 +128,19 @@ async function request(
   }
   url.searchParams.set('api-key', key);
 
-  const response = await fetch(url.toString(), {
-    headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(9_000),
-    next: { revalidate: 600 },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(9_000),
+      next: { revalidate: 600 },
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'unknown error';
+    console.warn(`[nyt] gagal mengambil ${path}: ${msg}`);
+    block();
+    return null;
+  }
 
   if (!response.ok) {
     const reason =
@@ -255,5 +265,67 @@ export function fetchNytSearch(query: string): Promise<NytRawArticle[]> {
     if (!body) return [];
 
     return parseSearch(body);
+  });
+}
+
+/** URL gambar NYT Most Popular: ambil metadata terbesar dari media. */
+function mostPopularImage(media: unknown): string | null {
+  if (!Array.isArray(media) || media.length === 0) return null;
+
+  const first = media[0] as { 'media-metadata'?: NytMultimedia[] } | null;
+  const metadata = Array.isArray(first?.['media-metadata'])
+    ? first!['media-metadata']!
+    : [];
+
+  let best: NytMultimedia | null = null;
+  for (const item of metadata) {
+    if (!item?.url) continue;
+    if (!best || (item.width ?? 0) > (best.width ?? 0)) best = item;
+  }
+
+  return best?.url ? absoluteImage(best.url) : null;
+}
+
+function parseMostPopular(body: string): NytRawArticle[] {
+  let payload: { results?: unknown[] };
+  try {
+    payload = JSON.parse(body) as { results?: unknown[] };
+  } catch {
+    return [];
+  }
+
+  if (!Array.isArray(payload.results)) return [];
+
+  return payload.results
+    .map((story) => {
+      const item = (story ?? {}) as Record<string, unknown>;
+
+      return {
+        title: text(item.title as string | null),
+        abstract: text(item.abstract as string | null),
+        leadParagraph: '',
+        url: text(item.url as string | null),
+        image: mostPopularImage(item.media),
+        publishedAt: date(item.published_date as string | null),
+        byline: text(item.byline as string | null).replace(/^By\s+/i, ''),
+        section: text(item.section as string | null),
+      };
+    })
+    .filter((story) => story.title && story.url && story.publishedAt);
+}
+
+/** Most Popular (most viewed) - sumber berita populer yang berbeda dari Top Stories. */
+export function fetchNytMostPopular(
+  period: '1' | '7' | '30' = '7',
+): Promise<NytRawArticle[]> {
+  const path = `/mostpopular/v2/viewed/${period}.json`;
+  const params: Record<string, string> = {};
+  const key = memoKey(path, params);
+
+  return cached(key, async () => {
+    const body = await request(path, params);
+    if (!body) return [];
+
+    return parseMostPopular(body);
   });
 }

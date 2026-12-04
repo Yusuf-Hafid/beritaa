@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
  * GET /api/rates
  *
  * Kurs 1 USD ke seluruh mata uang yang dikembalikan ExchangeRate API.
- * `EXCHANGERATE_API_KEY` hanya dibaca di server; respons di-cache 30 menit
+ * `EXCHANGE_API_KEY` hanya dibaca di server; respons di-cache 30 menit
  * agar kuota API tetap aman.
  */
 
@@ -20,6 +20,7 @@ interface LatestResponse {
   base_code?: string;
   time_last_update_unix?: number;
   time_last_update_utc?: string;
+  time_next_update_utc?: string;
   conversion_rates?: Record<string, number>;
   'error-type'?: string;
 }
@@ -39,13 +40,13 @@ function currencyName(code: string): string {
 }
 
 export async function GET() {
-  const key = process.env.EXCHANGERATE_API_KEY?.trim();
+  const key = process.env.EXCHANGE_API_KEY?.trim();
 
   if (!key) {
     return NextResponse.json(
       {
         status: 'error',
-        message: 'EXCHANGERATE_API_KEY tidak tersedia di environment.',
+        message: 'EXCHANGE_API_KEY tidak tersedia di environment.',
       },
       { status: 500 },
     );
@@ -103,6 +104,7 @@ export async function GET() {
         total: rates.length,
         updatedAt,
         updatedAtUtc: payload.time_last_update_utc ?? null,
+        nextUpdateAtUtc: payload.time_next_update_utc ?? null,
         rates,
       },
       {

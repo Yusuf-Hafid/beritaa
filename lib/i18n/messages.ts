@@ -10,7 +10,6 @@ import { DEFAULT_LANGUAGE } from '@/lib/i18n/languages';
  */
 
 export const SOURCE_MESSAGES: string[] = [
-  'Lewati ke konten utama',
   'Beranda',
   'Navigasi utama',
   'Navigasi kategori',
@@ -153,7 +152,6 @@ export const SOURCE_MESSAGES: string[] = [
 
 /** Terjemahan Inggris (manual). */
 export const ENGLISH_MESSAGES: Record<string, string> = {
-  'Lewati ke konten utama': 'Skip to main content',
   Beranda: 'Home',
   'Navigasi utama': 'Main navigation',
   'Navigasi kategori': 'Category navigation',

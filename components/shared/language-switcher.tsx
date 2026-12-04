@@ -19,13 +19,20 @@ const normalize = (value: string) =>
  * Ditempatkan persis di sebelah kiri kolom "Cari berita..." pada header.
  * Pilihan disimpan di cookie sehingga berlaku di semua halaman.
  */
-export function LanguageSwitcher({ className }: { className?: string }) {
+export function LanguageSwitcher({
+  className,
+  listboxId,
+}: {
+  className?: string;
+  listboxId?: string;
+}) {
   const { lang, t, setLanguage, pending } = useI18n();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
-  const listId = useId();
+  const generatedListId = useId();
+  const listId = listboxId ?? generatedListId;
   const current = getLanguage(lang);
 
   const results = useMemo(() => {

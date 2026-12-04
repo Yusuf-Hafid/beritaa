@@ -232,35 +232,22 @@
 
 @layer components {
 
-  /* ── Scroll Reveal ── */
+  /* ── Scroll Reveal ──
+     Konten terlihat sejak paint pertama (kandidat LCP). Animasi hanya
+     dipersiapkan untuk konten di bawah lipatan lewat data-reveal. */
   .reveal {
+    opacity: 1;
+    transform: translateY(0) translateZ(0);
+    transition: opacity 0.7s var(--ease-editorial), transform 0.7s var(--ease-editorial);
+  }
+  .reveal[data-reveal='hidden'] {
     opacity: 0;
     transform: translateY(24px) translateZ(0);
-    transition: opacity 0.7s var(--ease-editorial), transform 0.7s var(--ease-editorial);
   }
   .reveal.is-visible {
     opacity: 1;
     transform: translateY(0) translateZ(0);
   }
-
-  /* ── Skip link ── */
-  .skip-link {
-    position: fixed;
-    top: 0.75rem;
-    left: 0.75rem;
-    z-index: 9999;
-    transform: translateY(-150%);
-    background: hsl(var(--foreground));
-    color: hsl(var(--background));
-    padding: 0.625rem 1.125rem;
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    border-radius: 4px;
-    transition: transform 0.18s ease;
-  }
-  .skip-link:focus { transform: translateY(0); }
 
   /* ── Eyebrow label ── */
   .eyebrow {
@@ -565,7 +552,6 @@
   }
 
   /* Navigasi & elemen interaktif tidak ikut tercetak. */
-  .skip-link,
   header.sticky,
   footer[role='contentinfo'],
   nav[aria-label='Breadcrumb'],
@@ -586,7 +572,7 @@
     transform: none !important;
   }
 
-  /* Judul, penulis, tanggal, dan isi berita tetap tampil. */
+  /* Judul, penulis, dan isi berita tetap tampil. */
   h1,
   h2,
   h3,

@@ -177,12 +177,6 @@ export const MegaMenuItem = memo(function MegaMenuItem({
                 <h4 className="line-clamp-2 font-serif text-sm font-bold leading-snug text-ink group-hover:text-brand">
                   {article.title}
                 </h4>
-                <p className="mt-1 text-[0.625rem] font-bold uppercase tracking-[0.12em] text-muted-warm">
-                  {new Date(article.publishedAt).toLocaleDateString('id-ID', {
-                    day: 'numeric',
-                    month: 'short',
-                  })}
-                </p>
               </div>
             </Link>
           ))}

@@ -1,5 +1,5 @@
 import type { Article, ArticleContent, CategorySlug } from '@/lib/types';
-import { fetchNytSearch, fetchNytTopStories, type NytRawArticle } from '@/lib/nyt';
+import { fetchNytMostPopular, fetchNytSearch, fetchNytTopStories, type NytRawArticle } from '@/lib/nyt';
 import { translateTexts } from '@/lib/translate';
 
 /**
@@ -910,14 +910,36 @@ function fromNyt(article: NytRawArticle): RawArticle {
 
 /** Top Stories bagian `world` → kategori Internasional. */
 async function requestNytWorld(): Promise<Article[]> {
-  const raws = await fetchNytTopStories('world');
-  return mapArticles(raws.map(fromNyt), 'internasional', 'nyt');
+  try {
+    const raws = await fetchNytTopStories('world');
+    return mapArticles(raws.map(fromNyt), 'internasional', 'nyt');
+  } catch (error) {
+    console.warn(
+      '[news] NYT World gagal:',
+      error instanceof Error ? error.message : 'unknown error',
+    );
+    return [];
+  }
 }
 
 /** Article Search NYT → kategori Internasional. */
 async function requestNytSearch(query: string): Promise<Article[]> {
-  const raws = await fetchNytSearch(query);
-  return mapArticles(raws.map(fromNyt), 'internasional', 'nyt');
+  try {
+    const raws = await fetchNytSearch(query);
+    return mapArticles(raws.map(fromNyt), 'internasional', 'nyt');
+  } catch (error) {
+    console.warn(
+      '[news] NYT Search gagal:',
+      error instanceof Error ? error.message : 'unknown error',
+    );
+    return [];
+  }
+}
+
+/** Most Popular NYT → sumber berita populer (jalur data berbeda dari agregat 8 kategori). */
+async function requestNytMostPopular(): Promise<Article[]> {
+  const raws = await fetchNytMostPopular('7');
+  return sortByDate(dedupe(mapArticles(raws.map(fromNyt), 'internasional', 'nyt')));
 }
 
 /* ------------------------------------------------------------------------- *
@@ -2053,8 +2075,10 @@ async function requestFallback(
  * satu kalimat. Enrichment dibatasi global agar banyak feed yang dirender
  * bersamaan tidak membanjiri situs sumber.
  */
-const LIST_ENRICH_CONCURRENCY = 6;
+const LIST_ENRICH_CONCURRENCY = 2;
 let activeEnrichments = 0;
+/** Maksimum kandidat yang diperkaya per feed agar tidak memicu puluhan fetch. */
+const MAX_ENRICH_SCAN = 6;
 const enrichmentQueue: (() => void)[] = [];
 
 async function withEnrichmentSlot<T>(work: () => Promise<T>): Promise<T> {
@@ -2085,7 +2109,7 @@ async function enrichListing(
   let next = 0;
 
   const worker = async (): Promise<void> => {
-    while (next < articles.length && full.length < limit) {
+    while (next < articles.length && next < MAX_ENRICH_SCAN && full.length < limit) {
       const index = next;
       next += 1;
 
@@ -2317,10 +2341,25 @@ function sortByDate(articles: Article[]): Article[] {
 export async function getAllNewsArticles(lang?: string): Promise<Article[]> {
   const slugs = Object.keys(CATEGORY_FEED) as CategorySlug[];
   const feeds = await Promise.all(
-    slugs.map((slug) => getCategoryFeed(slug, lang)),
+    slugs.map((slug) =>
+      getCategoryFeed(slug, lang).catch(() => [] as Article[]),
+    ),
   );
 
   return sortByDate(dedupe(feeds.flat()));
+}
+
+/** Berita populer dari NYT Most Popular (jalur eksternal terpisah). */
+export async function getNytMostPopularArticles(): Promise<Article[]> {
+  try {
+    return await requestNytMostPopular();
+  } catch (error) {
+    console.warn(
+      '[news] NYT Most Popular gagal:',
+      error instanceof Error ? error.message : 'unknown error',
+    );
+    return [];
+  }
 }
 
 /** Kata kunci pencarian dari slug `<judul>-<8 hex>`. */
@@ -2350,7 +2389,7 @@ const FULLTEXT_MAX_PARAGRAPHS = 30;
 const FULLTEXT_MAX_CHARS = 18_000;
 const FULLTEXT_MIN_CHARS = 300;
 /** Timeout singkat untuk fetch fulltext (ms) — hindari stuck di SSR. */
-const FULLTEXT_TIMEOUT_MS = 8000;
+const FULLTEXT_TIMEOUT_MS = 4000;
 
 type FullTextSource = 'antara' | 'cnn' | 'detik' | 'sindonews';
 
@@ -2652,7 +2691,8 @@ async function fetchFullTextData(
     } catch (error) {
       // Log ringkas: timeout/abort tidak perlu dump stack trace
       const msg = error instanceof Error ? error.message : 'unknown error';
-      const isTimeout = msg.includes('timeout') || msg.includes('Aborted') || msg.includes('TERMINATED');
+      const lower = msg.toLowerCase();
+      const isTimeout = lower.includes('timeout') || lower.includes('aborted') || lower.includes('terminated');
       if (!isTimeout) {
         console.warn(`[fulltext] gagal mengambil ${url}: ${msg}`);
       }
@@ -2779,7 +2819,7 @@ export async function getNewsArticleBySlug(
     return finalizeArticleForDetail(remembered, lang, enrich);
   }
 
-  const pool = await getAllNewsArticles(lang);
+  const pool = await getAllNewsArticles(lang).catch(() => []);
   const cached = pool.find((article) => article.slug === slug);
   if (cached) {
     return finalizeArticleForDetail(cached, lang, enrich);

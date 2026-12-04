@@ -10,6 +10,7 @@ import {
   getAllNewsArticles,
   getCategoryFeed,
   getNewsArticleBySlug,
+  getNytMostPopularArticles,
   hasFullStory,
   isNewsArticleSlug,
   isPublishableArticle,
@@ -232,7 +233,7 @@ function sortByDate(articles: Article[]): Article[] {
 export async function getHomepageArticles(lang = 'id'): Promise<Article[]> {
   const [editorial, news] = await Promise.all([
     getEditorialArticles(),
-    getAllNewsArticles(lang),
+    getAllNewsArticles(lang).catch(() => []),
   ]);
 
   const merged = sortByDate(mergeArticles(editorial, news));
@@ -268,7 +269,7 @@ export async function getArticlesByCategory(
 export async function getAllArticles(lang = 'id'): Promise<Article[]> {
   const [editorial, news] = await Promise.all([
     getEditorialArticles(),
-    getAllNewsArticles(lang),
+    getAllNewsArticles(lang).catch(() => []),
   ]);
 
   return localizeArticles(
@@ -315,7 +316,7 @@ export async function getArticleBySlug(
     }
   }
 
-  const pool = await getAllNewsArticles(lang);
+  const pool = await getAllNewsArticles(lang).catch(() => []);
   const found = pool.find((article) => article.slug === slug) ?? null;
 
   if (!found || !isPublishableArticle(found)) return null;
@@ -332,7 +333,7 @@ export async function getRelatedArticles(
 ): Promise<Article[]> {
   const [sameCategory, latest] = await Promise.all([
     getArticlesByCategory(article.category, lang),
-    getAllNewsArticles(lang),
+    getAllNewsArticles(lang).catch(() => []),
   ]);
 
   const related = sameCategory.filter((item) => item.slug !== article.slug);
@@ -359,15 +360,56 @@ export async function getBreakingArticles(lang = 'id'): Promise<Article[]> {
 /**
  * Sidebar "Terpopuler".
  *
- * GNews tidak menyediakan metrik pembaca, jadi daftar diurutkan
- * dari berita terbaru lintas kategori.
+ * Mengambil dari jalur eksternal BERBEDA (NYT Most Popular / most viewed),
+ * bukan slice dari getAllArticles. Fallback aman ke [] bila sumber luar
+ * lambat/gagal — Sidebar menangani fallback ke artikel terbaru.
  */
 export async function getPopularArticles(
   limit = 5,
   lang = 'id',
 ): Promise<Article[]> {
-  const all = await getAllArticles(lang);
-  return all.slice(0, limit);
+  try {
+    const raw = await Promise.race<Article[]>([
+      getNytMostPopularArticles(),
+      new Promise<Article[]>((resolve) =>
+        setTimeout(() => resolve([]), 5000),
+      ),
+    ]);
+
+    if (raw.length === 0) return [];
+
+    const deduped: Article[] = [];
+    const seen = new Set<string>();
+    for (const article of raw) {
+      const key = article.slug;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      deduped.push(article);
+    }
+
+    const publishable = selectPublishableArticles(
+      deduped.sort(
+        (a, b) =>
+          new Date(b.publishedAt).getTime() -
+          new Date(a.publishedAt).getTime(),
+      ),
+    );
+
+    if (publishable.length === 0) return [];
+
+    const localized = await localizeArticles(
+      publishable.slice(0, limit * 2),
+      lang,
+    );
+
+    return localized.slice(0, limit);
+  } catch (error) {
+    console.warn(
+      '[articles] getPopularArticles fallback:',
+      error instanceof Error ? error.message : 'unknown error',
+    );
+    return [];
+  }
 }
 
 /** Indeks pencarian header, dibangun dari artikel nyata. */
@@ -391,7 +433,15 @@ export async function getMegaMenuArticles(
 ): Promise<Record<string, MegaMenuArticle[]>> {
   const entries = await Promise.all(
     categories.map(async (category) => {
-      const articles = await getArticlesByCategory(category.slug, lang);
+      const [editorial, news] = await Promise.all([
+        getEditorialArticles(category.slug),
+        getCategoryFeed(category.slug, lang),
+      ]);
+      const merged = sortByDate(mergeArticles(editorial, news));
+      const articles = await localizeArticles(
+        merged.filter(isPublishableArticle),
+        lang,
+      );
       const items: MegaMenuArticle[] = articles
         .slice(0, 4)
         .map((article) => ({

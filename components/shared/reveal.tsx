@@ -21,21 +21,31 @@ export function Reveal({
   threshold = 0.08,
 }: RevealProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  // Konten yang sudah berada di viewport pertama harus terlihat sejak paint
+  // pertama (kandidat LCP), bukan menunggu hidrasi. Animasi scroll-reveal
+  // hanya dipasang untuk konten yang masih di bawah lipatan.
+  const [phase, setPhase] = useState<'idle' | 'hidden' | 'visible'>('idle');
 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setVisible(true);
+      setPhase('visible');
       return;
     }
+
+    if (node.getBoundingClientRect().top < window.innerHeight) {
+      setPhase('visible');
+      return;
+    }
+
+    setPhase('hidden');
 
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setVisible(true);
+          setPhase('visible');
           observer.disconnect();
         }
       },
@@ -49,7 +59,10 @@ export function Reveal({
   return (
     <div
       ref={ref}
-      className={cn('reveal', visible && 'is-visible', className)}
+      data-reveal={
+        phase === 'hidden' ? 'hidden' : phase === 'visible' ? 'visible' : undefined
+      }
+      className={cn('reveal', phase === 'visible' && 'is-visible', className)}
       style={delay ? { transitionDelay: `${delay}ms` } : undefined}
     >
       {children}

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { ArticleCard } from '@/components/news/article-card';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { RelativeTime } from '@/components/shared/relative-time';
 import { cn } from '@/lib/utils';
 import type { Article } from '@/lib/types';
 import { useI18n } from '@/components/providers/language-provider';
@@ -117,9 +116,6 @@ export function HeroStory({
               </h4>
               <p className="mt-2 line-clamp-2 text-sm text-muted-foreground leading-relaxed">
                 {article.excerpt}
-              </p>
-              <p className="mt-3 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                <RelativeTime date={article.publishedAt} lang={lang} />
               </p>
             </Link>
           </article>

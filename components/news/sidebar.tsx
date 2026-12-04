@@ -1,10 +1,9 @@
 import Link from 'next/link';
-import { Flame, BookmarkPlus, TrendingUp } from 'lucide-react';
+import { BookmarkPlus, TrendingUp } from 'lucide-react';
 import { getAllArticles, getPopularArticles } from '@/lib/get-articles';
 import { categories } from '@/data/categories';
 import { CategoryIcon } from '@/components/ui/category-icon';
 import { MediaThumbnail } from '@/components/news/media-thumbnail';
-import { formatWaktuRelatif } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { getServerI18n } from '@/lib/i18n/server';
 
@@ -14,10 +13,12 @@ interface SidebarProps {
 
 export async function Sidebar({ className }: SidebarProps) {
   const { lang, t } = await getServerI18n();
-  const [popular, allArticles] = await Promise.all([
-    getPopularArticles(5, lang),
-    getAllArticles(lang),
+  const [popularResult, allArticles] = await Promise.all([
+    getPopularArticles(5, lang).catch(() => []),
+    getAllArticles(lang).catch(() => []),
   ]);
+  const popular =
+    popularResult.length > 0 ? popularResult : allArticles.slice(0, 5);
   const popularSlugs = new Set(popular.map((article) => article.slug));
   const rekomendasi = allArticles
     .filter(
@@ -62,10 +63,6 @@ export async function Sidebar({ className }: SidebarProps) {
                   <h3 className="line-clamp-2 font-serif text-[0.9375rem] font-bold leading-snug text-foreground transition-colors group-hover:text-brand">
                     {article.title}
                   </h3>
-                  <p className="mt-1.5 flex items-center gap-1 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                    <Flame className="h-2.5 w-2.5 text-breaking" aria-hidden />
-                    {formatWaktuRelatif(article.publishedAt, lang)}
-                  </p>
                 </div>
               </Link>
             </li>
@@ -105,9 +102,6 @@ export async function Sidebar({ className }: SidebarProps) {
                 <h3 className="line-clamp-2 font-serif text-[0.9rem] font-bold leading-snug text-foreground transition-colors group-hover:text-brand">
                   {article.title}
                 </h3>
-                <p className="mt-1.5 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-                  {formatWaktuRelatif(article.publishedAt, lang)}
-                </p>
               </div>
             </Link>
           ))}

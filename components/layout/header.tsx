@@ -102,14 +102,9 @@ export function Header({
             aria-label="INDONEWS — Beranda"
           >
             {/* Logo artwork has ~20% black padding on every side; crop it so the mark stays legible */}
-            <span className="block h-9 aspect-[5/3] overflow-hidden rounded-md ring-1 ring-border/60 dark:ring-white/20 transition-transform duration-300 group-hover:scale-105 sm:h-10">
-              <img
-                src="/Berita-Indonews.svg"
-                alt="Indonews Logo"
-                draggable={false}
-                className="h-full w-full object-cover"
-              />
-            </span>
+            <span className="block h-9 aspect-[5/3] overflow-hidden rounded-md ring-1 ring-border/60 dark:ring-white/20 transition-transform duration-300 group-hover:scale-105 sm:h-10 font-serif font-black tracking-tight text-foreground">
+                INDONEWS
+              </span>
           </Link>
 
           {/* ── Desktop Nav ── */}
@@ -213,7 +208,7 @@ export function Header({
 
             {/* Language picker + search desktop (picker sits left of the field) */}
             <div className="hidden min-w-0 flex-1 items-center justify-end gap-2 sm:flex">
-              <LanguageSwitcher />
+              <LanguageSwitcher listboxId="header-language-results" />
               <div
                 className={cn(
                   'w-32 shrink-0 transition-[width] duration-200 sm:w-40 lg:w-48 xl:w-56',
@@ -226,6 +221,7 @@ export function Header({
                   expandOnDesktop
                   onZoomChange={setSearchZoomed}
                   dropdownClassName="lg:top-[calc(100%+3rem)]"
+                  listboxId="header-search-results"
                 />
               </div>
             </div>
@@ -257,9 +253,13 @@ export function Header({
         {searchOpen && (
           <div className="pb-3 sm:hidden lg:block xl:hidden animate-slide-up">
             <div className="flex items-center gap-2">
-              <LanguageSwitcher />
+              <LanguageSwitcher listboxId="header-mobile-language-results" />
               <div className="min-w-0 flex-1">
-                <SearchBar items={searchIndex} autoFocus />
+                <SearchBar
+                  items={searchIndex}
+                  listboxId="header-mobile-search-results"
+                  autoFocus
+                />
               </div>
             </div>
           </div>

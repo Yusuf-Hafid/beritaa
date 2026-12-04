@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
-import { CalendarDays, Clock, Tag } from 'lucide-react';
+import { Clock, Tag } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 import { CategoryBadge } from '@/components/ui/category-badge';
@@ -13,7 +13,6 @@ import { getCategory } from '@/data/categories';
 import { getArticleBySlug, getRelatedArticles } from '@/lib/get-articles';
 import { getNewsArticleBySlug } from '@/lib/gnews';
 import { getServerI18n } from '@/lib/i18n/server';
-import { formatTanggal } from '@/lib/format';
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
@@ -66,7 +65,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       {/* ── Article header ── */}
       <Container size="narrow">
         <header className="py-10">
-          <CategoryBadge slug={article.category} className="text-rise" />
+          <span data-print="hide" className="contents">
+            <CategoryBadge slug={article.category} className="text-rise" />
+          </span>
 
           <h1 className="mt-4 break-words font-serif text-display font-black leading-[1.06] tracking-tight text-foreground text-balance">
             {article.title}
@@ -79,7 +80,10 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               Byline hanya untuk artikel redaksi. Berita dari penerbit luar tidak
               punya byline, jadi grup meta memakai flex-1 + justify-between supaya
               tanggal rata kiri dan estimasi baca rata kanan, mengisi lebar kotak. */}
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-border bg-card px-4 py-3.5 shadow-card sm:px-5">
+          <div
+            className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-border bg-card px-4 py-3.5 shadow-card sm:px-5"
+            data-print={article.sourceName ? 'hide' : undefined}
+          >
             {!article.sourceName && (
               <p className="min-w-0 break-words text-sm font-bold leading-snug text-foreground">
                 {article.author.name}
@@ -88,13 +92,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
             <div
               className="flex flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-muted-foreground"
+              data-print="hide"
             >
-              <span className="flex items-center gap-1.5">
-                <CalendarDays className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden />
-                <span className="sr-only">{t('Terbit:')}</span>
-                {formatTanggal(article.publishedAt, lang)}
-              </span>
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5" data-print="hide">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden />
                 {article.readTime} {t('mnt baca')}
               </span>

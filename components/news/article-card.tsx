@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { CategoryBadge } from '@/components/ui/category-badge';
-import { RelativeTime } from '@/components/shared/relative-time';
 import { useI18n } from '@/components/providers/language-provider';
 import type { Article } from '@/lib/types';
 import { MediaThumbnail } from './media-thumbnail';
@@ -58,7 +57,7 @@ function MetaInfo({
   showReadTime?: boolean;
   light?: boolean;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
 
   return (
     <div
@@ -75,7 +74,6 @@ function MetaInfo({
           </span>
         </>
       )}
-      <RelativeTime date={article.publishedAt} lang={lang} />
       {showReadTime && (
         <>
           <span aria-hidden className={light ? 'text-white/60' : 'text-border'}>
@@ -277,9 +275,6 @@ function CompactCard({
           <h4 className="line-clamp-3 font-serif text-[0.9375rem] font-bold leading-snug text-foreground transition-colors group-hover:text-brand">
             {article.title}
           </h4>
-          <p className="mt-1.5 text-[0.6rem] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            <RelativeTime date={article.publishedAt} lang={lang} />
-          </p>
         </div>
       </Link>
     </article>
@@ -373,9 +368,6 @@ function FeaturedCard({
           <h3 className="mt-2 font-serif text-lg font-bold leading-snug text-white line-clamp-3 transition-colors group-hover:text-brand-light">
             {article.title}
           </h3>
-          <p className="mt-2 text-[0.625rem] font-bold uppercase tracking-[0.12em] text-white/70">
-            <RelativeTime date={article.publishedAt} lang={lang} />
-          </p>
         </div>
       </Link>
     </article>
