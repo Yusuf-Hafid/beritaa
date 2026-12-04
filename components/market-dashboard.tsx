@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef, useState, startTransition, type ReactNode } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -45,10 +45,16 @@ const MarketChart = dynamic(
 // Boundary aman: bila chunk gagal dimuat secara permanen, tampilkan fallback
 // statis tanpa mengekspos error ke pengguna (CLS tetap 0).
 class ChartErrorBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode },
+  { children: ReactNode; fallback: ReactNode; resetKey?: string },
   { hasError: boolean }
 > {
   state = { hasError: false };
+
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
 
   static getDerivedStateFromError() {
     return { hasError: true };
@@ -405,7 +411,7 @@ export function MarketDashboard() {
                 type="button"
                 role="tab"
                 aria-selected={market === item.id}
-                onClick={() => setMarket(item.id)}
+                onClick={() => startTransition(() => setMarket(item.id))}
                 className={cn(
                   'flex-1 rounded-full px-3 py-1.5 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] transition-colors',
                   market === item.id
@@ -448,10 +454,12 @@ export function MarketDashboard() {
                     <button
                       type="button"
                       onClick={() =>
-                        setPicked((prev) => ({
-                          ...prev,
-                          [market]: stock.symbol,
-                        }))
+                        startTransition(() =>
+                          setPicked((prev) => ({
+                            ...prev,
+                            [market]: stock.symbol,
+                          }))
+                        )
                       }
                       aria-pressed={isActive}
                       className={cn(
@@ -553,7 +561,7 @@ export function MarketDashboard() {
 
                 {activeStock.history.length > 0 ? (
                   <ChartErrorBoundary
-                    key={activeStock.symbol}
+                    resetKey={activeStock.symbol}
                     fallback={
                       <div className="flex h-[260px] items-center justify-center px-4 text-center text-sm text-muted-foreground">
                         Grafik belum tersedia.
