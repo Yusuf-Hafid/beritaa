@@ -38,7 +38,7 @@ export async function Sidebar({ className }: SidebarProps) {
         <div className="flex items-center justify-between gap-2 bg-neutral-900 px-5 py-3 text-white">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-brand" aria-hidden />
-            <span className="eyebrow text-white">{t('Terpopuler')}</span>
+            <span id="terpopuler-title" className="eyebrow text-white">{t('Terpopuler')}</span>
           </div>
           <span className="eyebrow text-white/50">{t('Paling dibaca')}</span>
         </div>
@@ -78,7 +78,7 @@ export async function Sidebar({ className }: SidebarProps) {
         <div className="flex items-center justify-between gap-2 bg-teal px-5 py-3 text-white">
           <div className="flex items-center gap-2">
             <BookmarkPlus className="h-4 w-4 text-white/80" aria-hidden />
-            <span className="eyebrow text-white">{t('Rekomendasi')}</span>
+            <span id="rekomendasi-title" className="eyebrow text-white">{t('Rekomendasi')}</span>
           </div>
           <span className="eyebrow text-white/50">{t('Pilihan redaksi')}</span>
         </div>

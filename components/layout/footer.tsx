@@ -35,14 +35,16 @@ export function Footer() {
               className="group inline-flex cursor-pointer select-none items-center"
               aria-label="INDONEWS — Beranda"
             >
-              {/* Logo artwork has ~20% black padding on every side; crop it so the mark stays legible */}
-              <span className="block h-12 aspect-[5/3] overflow-hidden rounded-md ring-1 ring-border/60 dark:ring-white/20 transition-transform duration-300 group-hover:scale-105 sm:h-14">
-                <img
-                  src="/Berita-Indonews.svg"
-                  alt="Indonews Logo"
-                  draggable={false}
-                  className="h-full w-full object-cover"
-                />
+              {/* Wordmark editorial gaya Kompas: teks murni, tanpa aset gambar,
+                  dengan tagline kecil di bawahnya. Berlaku di mode terang &
+                  gelap serta mengecil di layar sempit. */}
+              <span className="flex flex-col items-start gap-1.5">
+                <span className="font-serif text-2xl font-black uppercase leading-none tracking-[-0.02em] text-foreground transition-colors duration-300 group-hover:text-brand sm:text-3xl">
+                  INDONEWS
+                </span>
+                <span className="text-[0.5rem] font-bold uppercase leading-none tracking-[0.24em] text-muted-foreground transition-colors duration-300 group-hover:text-brand sm:text-[0.5625rem]">
+                  Akurat • Cepat • Terpercaya
+                </span>
               </span>
             </Link>
 
@@ -147,12 +149,8 @@ export function Footer() {
         <div className="flex flex-col items-center justify-between gap-3 border-t border-border py-6 text-[0.625rem] text-muted-foreground sm:flex-row">
           <p className="flex flex-wrap items-center gap-1.5">
             <span>&copy; {year}</span>
-            <span className="inline-block h-4 aspect-[5/3] overflow-hidden rounded-[3px] ring-1 ring-border/60 dark:ring-white/20">
-              <img
-                src="/Berita-Indonews.svg"
-                alt="INDONEWS"
-                className="h-full w-full object-cover"
-              />
+            <span className="font-serif text-[0.6875rem] font-black uppercase leading-none tracking-[-0.02em] text-foreground">
+              INDONEWS
             </span>
             <span>{t('Media. Hak cipta dilindungi undang-undang.')}</span>
           </p>

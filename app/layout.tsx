@@ -20,25 +20,42 @@ const fontSans = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://berita-indonews.vercel.app'),
   title: {
     default: 'INDONEWS — Portal Berita Terkini Indonesia',
     template: '%s | INDONEWS',
   },
   description:
-    'INDONEWS adalah portal berita terkini Indonesia yang menyajikan liputan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan lebih banyak lagi.',
+    'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+  keywords: ['berita', 'indo', 'indonews', 'berita indonesia', 'portal berita', 'berita terkini'],
+  alternates: {
+    canonical: '/',
+  },
   openGraph: {
     title: 'INDONEWS — Portal Berita Terkini Indonesia',
     description:
-      'Liputan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan lebih banyak lagi.',
+      'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
     type: 'website',
     locale: 'id_ID',
     siteName: 'INDONEWS',
+    url: 'https://berita-indonews.vercel.app/',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'INDONEWS — Portal Berita Terkini Indonesia',
     description:
-      'Liputan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan lebih banyak lagi.',
+      'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
   },
 };
 

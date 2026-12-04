@@ -27,6 +27,23 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   return {
     title: `${category.name} — Berita Terkini`,
     description: category.description,
+    keywords: ['berita', 'indo', 'indonews', category.name.toLowerCase(), 'berita ' + category.name.toLowerCase()],
+    alternates: {
+      canonical: `/${category.slug}`,
+    },
+    openGraph: {
+      title: `${category.name} — Berita Terkini | INDONEWS`,
+      description: category.description,
+      type: 'website',
+      url: `https://berita-indonews.vercel.app/${category.slug}`,
+      siteName: 'INDONEWS',
+      locale: 'id_ID',
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${category.name} — Berita Terkini | INDONEWS`,
+      description: category.description,
+    },
   };
 }
 

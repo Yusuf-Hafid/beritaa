@@ -25,13 +25,26 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   return {
     title: article.title,
     description: article.excerpt,
+    keywords: ['berita', 'indo', 'indonews', article.title],
+    alternates: {
+      canonical: `/artikel/${article.slug}`,
+    },
     openGraph: {
       title: article.title,
       description: article.excerpt,
       images: [{ url: article.thumbnailUrl }],
       type: 'article',
+      url: `https://berita-indonews.vercel.app/artikel/${article.slug}`,
       publishedTime: article.publishedAt,
       authors: [article.author.name],
+      siteName: 'INDONEWS',
+      locale: 'id_ID',
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: article.title,
+      description: article.excerpt,
+      images: [article.thumbnailUrl],
     },
   };
 }
@@ -45,8 +58,37 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   const category = getCategory(article.category);
   const related = await getRelatedArticles(article, 4, lang);
 
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'NewsArticle',
+    headline: article.title,
+    description: article.excerpt,
+    image: [article.thumbnailUrl],
+    datePublished: article.publishedAt,
+    author: {
+      '@type': 'Person',
+      name: article.author.name,
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: 'INDONEWS',
+      logo: {
+        '@type': 'ImageObject',
+        url: 'https://berita-indonews.vercel.app/favicon-indonews.svg',
+      },
+    },
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': `https://berita-indonews.vercel.app/artikel/${article.slug}`,
+    },
+  };
+
   return (
-    <>
+    <article>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       {/* ── Breadcrumb ── */}
       <div className="border-b border-border bg-muted/40" data-print="hide">
         <Container>
@@ -166,6 +208,6 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       <div data-print="hide">
         <RelatedNews articles={related} />
       </div>
-    </>
+    </article>
   );
 }

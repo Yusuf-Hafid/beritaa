@@ -98,24 +98,28 @@ export function Header({
               // logo take them back to the top when they are already on the home page.
               if (pathname === "/") window.scrollTo({ top: 0 });
             }}
-            className="group relative z-10 flex flex-shrink-0 cursor-pointer items-center select-none"
+            className="group relative z-10 flex flex-shrink-0 cursor-pointer select-none flex-col items-start"
             aria-label="INDONEWS — Beranda"
           >
-            {/* Teks logo, bukan kotak crop gambar: tanpa aspect + overflow-hidden
-                lebar "INDONEWS" tidak lagi terpotong di layar sempit. */}
-            <span className="flex select-none items-baseline font-serif text-xl font-black leading-none tracking-tight text-foreground transition-transform duration-300 group-hover:scale-105 sm:text-2xl">
+            {/* Wordmark editorial gaya Kompas: teks murni tanpa aset gambar,
+                dengan tagline kecil di bawahnya. Ukuran mengikuti mode terang/
+                gelap dan mengecil di layar sempit agar tidak terpotong. */}
+            <span className="select-none font-serif text-xl font-black uppercase leading-none tracking-[-0.02em] text-foreground transition-colors duration-300 group-hover:text-brand sm:text-2xl">
               INDONEWS
+            </span>
+            <span className="mt-1 select-none text-[0.4375rem] font-bold uppercase leading-none tracking-[0.24em] text-muted-foreground transition-colors duration-300 group-hover:text-brand sm:text-[0.5rem]">
+              Akurat • Cepat • Terpercaya
             </span>
           </Link>
 
           {/* ── Desktop Nav ── */}
           <nav
             className={cn(
-              'hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:order-3 lg:flex lg:basis-full lg:border-t lg:border-border/60 lg:pt-1'
+              'hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:order-3 lg:grid lg:basis-full lg:grid-cols-8 lg:border-t lg:border-border/60 lg:pt-1'
             )}
             aria-label={t('Navigasi kategori')}
           >
-            {mainNav.slice(1).map((item, index) => (
+            {mainNav.map((item, index) => (
               <div
                 key={item.href}
                 className="relative min-w-0 flex-1"
@@ -137,7 +141,7 @@ export function Header({
                   aria-expanded={activeMega === item.href}
                   aria-controls={`mega-${item.href.replace('/', '')}`}
                   className={cn(
-                    'relative flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-2 text-center text-[0.625rem] font-extrabold uppercase leading-tight tracking-[0.05em] text-muted-foreground transition-colors hover:text-brand xl:px-2.5 xl:text-[0.6875rem]',
+                    'relative flex min-h-11 w-full cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md px-1 py-2 text-center text-[0.5625rem] font-extrabold uppercase leading-tight tracking-[0.02em] text-muted-foreground transition-colors hover:text-brand xl:gap-1.5 xl:px-2 xl:text-[0.625rem] xl:tracking-[0.05em]',
                     activeMega === item.href && 'text-brand'
                   )}
                 >
@@ -275,7 +279,7 @@ export function Header({
         <div className="glass border-t border-border lg:hidden animate-slide-up">
           <Container>
             <nav aria-label={t('Navigasi mobile')} className="py-4">
-              <ul className="grid grid-cols-3 gap-1 sm:grid-cols-4">
+              <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                 {mainNav.map((item) => (
                   <li key={item.href}>
                     <Link

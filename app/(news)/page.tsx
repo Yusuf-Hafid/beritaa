@@ -74,8 +74,40 @@ export default async function HomePage() {
       readTime: article.readTime,
     }));
 
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        name: 'INDONEWS',
+        url: 'https://berita-indonews.vercel.app/',
+        inLanguage: 'id',
+        description: 'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: 'https://berita-indonews.vercel.app/?q={search_term_string}',
+          'query-input': 'required name=search_term_string',
+        },
+      },
+      {
+        '@type': 'NewsMediaOrganization',
+        name: 'INDONEWS',
+        url: 'https://berita-indonews.vercel.app/',
+        description: 'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+        logo: {
+          '@type': 'ImageObject',
+          url: 'https://berita-indonews.vercel.app/favicon-indonews.svg',
+        },
+      },
+    ],
+  };
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       {/* ── Hero ── */}
       <section className="pb-4 pt-8 sm:pt-10">
         <Container>

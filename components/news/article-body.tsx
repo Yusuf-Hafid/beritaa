@@ -6,7 +6,19 @@ interface ArticleBodyProps {
   className?: string;
 }
 
+function splitSentences(text: string): string[] {
+  const parts = text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g);
+  return parts ? parts.map((part) => part.trim()).filter(Boolean) : [text];
+}
+
+function isKeySentence(sentence: string): boolean {
+  return /\d/.test(sentence) && sentence.length >= 40;
+}
+
 export function ArticleBody({ content, className }: ArticleBodyProps) {
+  let highlightBudget = 2;
+  let leadHandled = false;
+
   return (
     <div className={cn('prose-indonews space-y-6 break-words', className)}>
       {content.map((block, idx) => {
@@ -17,12 +29,45 @@ export function ArticleBody({ content, className }: ArticleBodyProps) {
                 {block.text}
               </h2>
             );
-          case 'paragraph':
+          case 'paragraph': {
+            const sentences = splitSentences(block.text ?? '');
+            const isFirstParagraph =
+              idx === 0 || content.slice(0, idx).every((b) => b.type !== 'paragraph');
+
             return (
               <p key={idx} className="text-[1.0625rem] leading-[1.82] text-ink-soft">
-                {block.text}
+                {sentences.map((sentence, sIdx) => {
+                  const isLead = isFirstParagraph && sIdx === 0 && !leadHandled;
+                  if (isLead) leadHandled = true;
+
+                  const canHighlight =
+                    !isLead && highlightBudget > 0 && isKeySentence(sentence);
+                  if (canHighlight) highlightBudget -= 1;
+
+                  if (isLead) {
+                    return (
+                      <strong key={sIdx} className="font-semibold text-ink">
+                        {sentence}{' '}
+                      </strong>
+                    );
+                  }
+
+                  if (canHighlight) {
+                    return (
+                      <mark
+                        key={sIdx}
+                        className="rounded-sm bg-brand/10 px-0.5 text-inherit"
+                      >
+                        {sentence}{' '}
+                      </mark>
+                    );
+                  }
+
+                  return <span key={sIdx}>{sentence} </span>;
+                })}
               </p>
             );
+          }
           case 'quote':
             return (
               <blockquote

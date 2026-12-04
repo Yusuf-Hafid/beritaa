@@ -2138,7 +2138,7 @@ async function enrichListing(
   return full.sort((a, b) => a.index - b.index).map((entry) => entry.article);
 }
 
-async function requestFeed(
+async function computeFeed(
   request: FeedRequest,
 ): Promise<NewsFeedResult> {
   const empty: NewsFeedResult = { articles: [], nextPage: null };
@@ -2146,11 +2146,6 @@ async function requestFeed(
   const cacheKey = memoKey(target, request);
   const category: CategorySlug = request.category ?? 'nasional';
   const lang = request.lang ?? 'id';
-
-  const cached = feedMemo.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.value;
-  }
 
   const remember = (value: NewsFeedResult, ttl: number): NewsFeedResult => {
     feedMemo.set(cacheKey, { expiresAt: Date.now() + ttl, value });
@@ -2850,4 +2845,44 @@ async function localizeArticleForDetail(
   );
 
   return localized ?? article;
+}
+
+
+
+/**
+ * Stale-while-revalidate wrapper around computeFeed.
+ *
+ * An expired cached feed is served immediately while a single background
+ * refresh recomputes it, so SSR never blocks on a cache miss (LCP-friendly).
+ */
+const refreshingFeeds = new Set<string>();
+
+async function requestFeed(
+  request: FeedRequest,
+): Promise<NewsFeedResult> {
+  const target = resolveTarget(request);
+  const cacheKey = memoKey(target, request);
+
+  const cached = feedMemo.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
+  if (
+    cached &&
+    cached.value.articles.length > 0 &&
+    !refreshingFeeds.has(cacheKey)
+  ) {
+    refreshingFeeds.add(cacheKey);
+    void (async () => {
+      try {
+        await computeFeed(request);
+      } finally {
+        refreshingFeeds.delete(cacheKey);
+      }
+    })();
+    return cached.value;
+  }
+
+  return computeFeed(request);
 }
