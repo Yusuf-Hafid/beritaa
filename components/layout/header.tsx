@@ -101,10 +101,11 @@ export function Header({
             className="group relative z-10 flex flex-shrink-0 cursor-pointer items-center select-none"
             aria-label="INDONEWS — Beranda"
           >
-            {/* Logo artwork has ~20% black padding on every side; crop it so the mark stays legible */}
-            <span className="block h-9 aspect-[5/3] overflow-hidden rounded-md ring-1 ring-border/60 dark:ring-white/20 transition-transform duration-300 group-hover:scale-105 sm:h-10 font-serif font-black tracking-tight text-foreground">
-                INDONEWS
-              </span>
+            {/* Teks logo, bukan kotak crop gambar: tanpa aspect + overflow-hidden
+                lebar "INDONEWS" tidak lagi terpotong di layar sempit. */}
+            <span className="flex select-none items-baseline font-serif text-xl font-black leading-none tracking-tight text-foreground transition-transform duration-300 group-hover:scale-105 sm:text-2xl">
+              INDONEWS
+            </span>
           </Link>
 
           {/* ── Desktop Nav ── */}
@@ -253,7 +254,10 @@ export function Header({
         {searchOpen && (
           <div className="pb-3 sm:hidden lg:block xl:hidden animate-slide-up">
             <div className="flex items-center gap-2">
-              <LanguageSwitcher listboxId="header-mobile-language-results" />
+              <LanguageSwitcher
+                listboxId="header-mobile-language-results"
+                dropdownClassName="left-0 right-auto"
+              />
               <div className="min-w-0 flex-1">
                 <SearchBar
                   items={searchIndex}

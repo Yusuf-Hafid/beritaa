@@ -21,9 +21,16 @@ const normalize = (value: string) =>
  */
 export function LanguageSwitcher({
   className,
+  dropdownClassName,
   listboxId,
 }: {
   className?: string;
+  /**
+   * Penjajaran panel pilihan. Di baris pencarian mobile tombol ini berada di
+   * sisi kiri, jadi panel harus ikut ke kiri (`left-0`). Penjajaran kanan
+   * bawaan hanya aman bila tombol berada dekat tepi kanan (header desktop).
+   */
+  dropdownClassName?: string;
   listboxId?: string;
 }) {
   const { lang, t, setLanguage, pending } = useI18n();
@@ -93,7 +100,14 @@ export function LanguageSwitcher({
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-xl border border-border bg-card shadow-lift animate-slide-up">
+        <div
+          className={cn(
+            // `max-w` menjaga panel tetap di dalam lebar layar walau viewport
+            // lebih sempit dari 16rem (mis. 320px), tanpa mengukur DOM.
+            'absolute right-0 top-full z-50 mt-2 w-64 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-xl border border-border bg-card shadow-lift animate-slide-up',
+            dropdownClassName,
+          )}
+        >
           <div className="border-b border-border p-2">
             <div className="relative">
               <Search

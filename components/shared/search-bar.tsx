@@ -116,10 +116,12 @@ export function SearchBar({
     }
   };
 
-  // Close the dropdown when clicking outside the field while it is not zoomed.
-  // When zoomed, the backdrop below is the only dismissal surface.
+  // Interaksi di luar kolom selalu menutup dropdown sekaligus melepas backdrop
+  // zoom. Tanpa ini, menekan tombol bahasa di header saat pencarian masih
+  // fokus membuka panel bahasa tepat di bawah panel hasil pencarian yang masih
+  // terbuka, sehingga keduanya bertumpuk di layar `9:16`.
   useEffect(() => {
-    if (!isOpen || zoomed) return;
+    if (!isOpen) return;
     const handlePointerDown = (event: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
