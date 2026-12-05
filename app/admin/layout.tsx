@@ -4,7 +4,7 @@ import { Toaster } from '@/components/ui/sonner';
 
 export const metadata: Metadata = {
   title: 'Admin',
-  description: 'Panel administrasi INDONEWS.',
+  description: 'Panel administrasi KABARLOKA.',
   robots: {
     index: false,
     follow: false,

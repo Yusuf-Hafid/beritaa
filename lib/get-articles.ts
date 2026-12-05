@@ -161,8 +161,8 @@ function mapArticleRow(row: ArticleRow): Article | null {
     category,
     author: {
       id: row.author_id ?? `redaksi-${row.id}`,
-      name: row.author_name?.trim() || 'Redaksi INDONEWS',
-      role: 'Reporter INDONEWS',
+      name: row.author_name?.trim() || 'Redaksi KABARLOKA',
+      role: 'Reporter KABARLOKA',
       avatarUrl: DEFAULT_AVATAR,
     },
     publishedAt: row.published_at,

@@ -5,7 +5,7 @@ import { LoginForm } from '@/app/admin/login-form';
 
 export const metadata: Metadata = {
   title: 'Login Admin',
-  description: 'Masuk ke panel administrasi INDONEWS.',
+  description: 'Masuk ke panel administrasi KABARLOKA.',
 };
 
 export default function AdminLoginPage() {
@@ -25,7 +25,7 @@ export default function AdminLoginPage() {
             <Newspaper className="h-5 w-5" aria-hidden />
           </span>
           <span className="mt-3 font-serif text-xl font-black tracking-tight">
-            INDONEWS
+            KABARLOKA
           </span>
         </div>
 

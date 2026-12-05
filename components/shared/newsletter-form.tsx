@@ -72,7 +72,7 @@ export function NewsletterForm() {
       }
 
       setStatus('success');
-      setMessage(t('Terima kasih! Anda telah berlangganan newsletter INDONEWS.'));
+      setMessage(t('Terima kasih! Anda telah berlangganan newsletter KABARLOKA.'));
       setEmail('');
     } catch {
       setStatus('error');
@@ -100,7 +100,7 @@ export function NewsletterForm() {
   return (
     <form
       className="mt-4 space-y-2"
-      aria-label={t('Berlangganan newsletter INDONEWS')}
+      aria-label={t('Berlangganan newsletter KABARLOKA')}
       onSubmit={handleSubmit}
       noValidate
     >

@@ -33,23 +33,23 @@ export function Footer() {
               href="/"
               draggable={false}
               className="group inline-flex cursor-pointer select-none items-center"
-              aria-label="INDONEWS — Beranda"
+              aria-label="KABARLOKA — Beranda"
             >
               {/* Wordmark editorial gaya Kompas: teks murni, tanpa aset gambar,
                   dengan tagline kecil di bawahnya. Berlaku di mode terang &
                   gelap serta mengecil di layar sempit. */}
               <span className="flex flex-col items-start gap-1.5">
                 <span className="font-serif text-2xl font-black uppercase leading-none tracking-[-0.02em] text-foreground transition-colors duration-300 group-hover:text-brand sm:text-3xl">
-                  INDONEWS
+                  KABARLOKA
                 </span>
                 <span className="text-[0.5rem] font-bold uppercase leading-none tracking-[0.24em] text-muted-foreground transition-colors duration-300 group-hover:text-brand sm:text-[0.5625rem]">
-                  Akurat • Cepat • Terpercaya
+                  Tajam Mengawal Fakta
                 </span>
               </span>
             </Link>
 
             <p className="mt-5 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              {t('Portal berita terkini Indonesia yang menyajikan liputan mendalam, akurat, dan terpercaya dari Sabang sampai Merauke.')}
+              {t('KABARLOKA — portal berita Indonesia yang tajam mengawal fakta, dengan liputan mendalam dan terpercaya dari Sabang sampai Merauke.')}
             </p>
 
             {/* Social links */}
@@ -150,7 +150,7 @@ export function Footer() {
           <p className="flex flex-wrap items-center gap-1.5">
             <span>&copy; {year}</span>
             <span className="font-serif text-[0.6875rem] font-black uppercase leading-none tracking-[-0.02em] text-foreground">
-              INDONEWS
+              KABARLOKA
             </span>
             <span>{t('Media. Hak cipta dilindungi undang-undang.')}</span>
           </p>

@@ -1,4 +1,9 @@
+import { Suspense } from 'react';
 import { Container } from '@/components/ui/container';
+import {
+  CategorySectionSkeleton,
+  SidebarSkeleton,
+} from '@/components/ui/skeleton';
 import { HeroStory } from '@/components/news/hero-story';
 import {
   EconomySlider,
@@ -79,24 +84,24 @@ export default async function HomePage() {
     '@graph': [
       {
         '@type': 'WebSite',
-        name: 'INDONEWS',
-        url: 'https://berita-indonews.vercel.app/',
+        name: 'KABARLOKA',
+        url: 'https://kabarloka.vercel.app/',
         inLanguage: 'id',
-        description: 'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+        description: 'KABARLOKA adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, KABARLOKA menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
         potentialAction: {
           '@type': 'SearchAction',
-          target: 'https://berita-indonews.vercel.app/?q={search_term_string}',
+          target: 'https://kabarloka.vercel.app/?q={search_term_string}',
           'query-input': 'required name=search_term_string',
         },
       },
       {
         '@type': 'NewsMediaOrganization',
-        name: 'INDONEWS',
-        url: 'https://berita-indonews.vercel.app/',
-        description: 'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+        name: 'KABARLOKA',
+        url: 'https://kabarloka.vercel.app/',
+        description: 'KABARLOKA adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, KABARLOKA menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
         logo: {
           '@type': 'ImageObject',
-          url: 'https://berita-indonews.vercel.app/favicon-indonews.svg',
+          url: 'https://kabarloka.vercel.app/icon.svg',
         },
       },
     ],
@@ -145,9 +150,11 @@ export default async function HomePage() {
           <div className="lg:col-span-8">
             <div className="divide-y divide-border">
               {homeCategories.map((slug, index) => (
-                <Reveal key={slug} delay={index * 60}>
-                  <CategorySection categorySlug={slug} index={index} />
-                </Reveal>
+                <Suspense key={slug} fallback={<CategorySectionSkeleton />}>
+                  <Reveal delay={index * 60}>
+                    <CategorySection categorySlug={slug} index={index} />
+                  </Reveal>
+                </Suspense>
               ))}
             </div>
           </div>
@@ -155,9 +162,11 @@ export default async function HomePage() {
           {/* Sidebar */}
           <div className="lg:col-span-4">
             <div className="sticky top-24">
-              <Reveal delay={120}>
-                <Sidebar />
-              </Reveal>
+              <Suspense fallback={<SidebarSkeleton />}>
+                <Reveal delay={120}>
+                  <Sidebar />
+                </Reveal>
+              </Suspense>
             </div>
           </div>
         </div>

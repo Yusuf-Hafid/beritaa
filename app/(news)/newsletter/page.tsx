@@ -12,7 +12,7 @@ import {
 export const metadata: Metadata = {
   title: 'Newsletter',
   description:
-    'Berlangganan newsletter INDONEWS: ringkasan berita harian, analisis ekonomi, dan kurasi teknologi langsung ke email Anda.',
+    'Berlangganan newsletter KABARLOKA: ringkasan berita harian, analisis ekonomi, dan kurasi teknologi langsung ke email Anda.',
 };
 
 /** Jumlah pembaca mengikuti database, jadi halaman dirender saat diminta. */

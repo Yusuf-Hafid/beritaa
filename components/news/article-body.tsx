@@ -20,7 +20,7 @@ export function ArticleBody({ content, className }: ArticleBodyProps) {
   let leadHandled = false;
 
   return (
-    <div className={cn('prose-indonews space-y-6 break-words', className)}>
+    <div className={cn('prose-kabarloka space-y-6 break-words', className)}>
       {content.map((block, idx) => {
         switch (block.type) {
           case 'heading':

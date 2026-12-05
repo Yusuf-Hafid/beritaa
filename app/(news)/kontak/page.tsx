@@ -8,15 +8,15 @@ import { ContactForm } from './contact-form';
 export const metadata: Metadata = {
   title: 'Kontak',
   description:
-    'Hubungi redaksi INDONEWS untuk koreksi berita, hak jawab, kerja sama iklan, atau pertanyaan umum.',
+    'Hubungi redaksi KABARLOKA untuk koreksi berita, hak jawab, kerja sama iklan, atau pertanyaan umum.',
 };
 
 const channels = [
   {
     icon: Mail,
     label: 'Email redaksi',
-    value: 'redaksi@indonews.id',
-    note: 'Koreksi & hak jawab: koreksi@indonews.id',
+    value: 'redaksi@kabarloka.id',
+    note: 'Koreksi & hak jawab: koreksi@kabarloka.id',
   },
   {
     icon: Phone,
@@ -52,7 +52,7 @@ export default function KontakPage() {
         <Container>
           <Breadcrumb items={[{ label: 'Kontak' }]} />
           <div className="relative pb-10 pt-2">
-            <p className="eyebrow text-white/70">Hubungi INDONEWS</p>
+            <p className="eyebrow text-white/70">Hubungi KABARLOKA</p>
             <h1 className="mt-2 font-serif text-display font-black tracking-tight text-white">
               Kontak
             </h1>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Kabarloka KL favicon">
+  <defs>
+    <linearGradient id="blue" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2878E8"/>
+      <stop offset="1" stop-color="#1046A8"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#blue)"/>
+  <path d="M17 15h7v14.2L37.2 15h9.1L31.8 30.1 47 49H37.8L24 32.1V49h-7V15Z" fill="#FFFFFF"/>
+</svg>

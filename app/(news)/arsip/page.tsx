@@ -9,7 +9,7 @@ import { getCategory } from '@/data/categories';
 export const metadata: Metadata = {
   title: 'Arsip',
   description:
-    'Arsip pemberitaan INDONEWS, lengkap dengan kategori.',
+    'Arsip pemberitaan KABARLOKA, lengkap dengan kategori.',
 };
 
 export default async function ArsipPage() {

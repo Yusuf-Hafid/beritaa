@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: '*',
       allow: '/',
     },
-    sitemap: 'https://berita-indonews.vercel.app/sitemap.xml',
-    host: 'https://berita-indonews.vercel.app',
+    sitemap: 'https://kabarloka.vercel.app/sitemap.xml',
+    host: 'https://kabarloka.vercel.app',
   };
 }

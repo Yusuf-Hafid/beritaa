@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 import { categories } from '@/data/categories';
 import { getAllArticles } from '@/lib/get-articles';
 
-const BASE = 'https://berita-indonews.vercel.app';
+const BASE = 'https://kabarloka.vercel.app';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [

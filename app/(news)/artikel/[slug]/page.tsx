@@ -1,7 +1,9 @@
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Clock, Tag } from 'lucide-react';
 import { Container } from '@/components/ui/container';
+import { SidebarSkeleton } from '@/components/ui/skeleton';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 import { CategoryBadge } from '@/components/ui/category-badge';
 import { ArticleBody } from '@/components/news/article-body';
@@ -13,6 +15,7 @@ import { getCategory } from '@/data/categories';
 import { getArticleBySlug, getRelatedArticles } from '@/lib/get-articles';
 import { getNewsArticleBySlug } from '@/lib/gnews';
 import { getServerI18n } from '@/lib/i18n/server';
+import type { Article } from '@/lib/types';
 
 interface ArticlePageProps {
   params: Promise<{ slug: string }>;
@@ -25,7 +28,7 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   return {
     title: article.title,
     description: article.excerpt,
-    keywords: ['berita', 'indo', 'indonews', article.title],
+    keywords: ['berita', 'indo', 'kabarloka', article.title],
     alternates: {
       canonical: `/artikel/${article.slug}`,
     },
@@ -34,10 +37,10 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
       description: article.excerpt,
       images: [{ url: article.thumbnailUrl }],
       type: 'article',
-      url: `https://berita-indonews.vercel.app/artikel/${article.slug}`,
+      url: `https://kabarloka.vercel.app/artikel/${article.slug}`,
       publishedTime: article.publishedAt,
       authors: [article.author.name],
-      siteName: 'INDONEWS',
+      siteName: 'KABARLOKA',
       locale: 'id_ID',
     },
     twitter: {
@@ -49,6 +52,22 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   };
 }
 
+/**
+ * Berita terkait memakai feed kategori + seluruh kategori lagi, jadi dimuat
+ * terpisah di Suspense dan tidak menahan artikel utama.
+ */
+async function RelatedNewsSection({
+  article,
+  lang,
+}: {
+  article: Article;
+  lang: string;
+}) {
+  const related = await getRelatedArticles(article, 4, lang);
+
+  return <RelatedNews articles={related} />;
+}
+
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug } = await params;
   const { lang, t } = await getServerI18n();
@@ -56,7 +75,6 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   if (!article) notFound();
 
   const category = getCategory(article.category);
-  const related = await getRelatedArticles(article, 4, lang);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -71,15 +89,15 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     },
     publisher: {
       '@type': 'Organization',
-      name: 'INDONEWS',
+      name: 'KABARLOKA',
       logo: {
         '@type': 'ImageObject',
-        url: 'https://berita-indonews.vercel.app/favicon-indonews.svg',
+        url: 'https://kabarloka.vercel.app/icon.svg',
       },
     },
     mainEntityOfPage: {
       '@type': 'WebPage',
-      '@id': `https://berita-indonews.vercel.app/artikel/${article.slug}`,
+      '@id': `https://kabarloka.vercel.app/artikel/${article.slug}`,
     },
   };
 
@@ -198,7 +216,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           {/* Sidebar */}
           <div className="lg:col-span-1" data-print="hide">
             <div className="sticky top-24">
-              <Sidebar />
+              <Suspense fallback={<SidebarSkeleton />}>
+                <Sidebar />
+              </Suspense>
             </div>
           </div>
         </div>
@@ -206,7 +226,9 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
       {/* ── Related news ── */}
       <div data-print="hide">
-        <RelatedNews articles={related} />
+        <Suspense fallback={null}>
+          <RelatedNewsSection article={article} lang={lang} />
+        </Suspense>
       </div>
     </article>
   );

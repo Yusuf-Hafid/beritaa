@@ -68,7 +68,7 @@ const config: Config = {
           '4': 'hsl(var(--chart-4))',
           '5': 'hsl(var(--chart-5))',
         },
-        /* INDONEWS Brand tokens */
+        /* KABARLOKA Brand tokens */
         brand: {
           DEFAULT: 'hsl(var(--brand))',
           dark: 'hsl(var(--brand-dark))',

@@ -7,7 +7,7 @@ import { Breadcrumb } from '@/components/layout/breadcrumb';
 export const metadata: Metadata = {
   title: 'Iklan',
   description:
-    'Rate card dan format iklan di INDONEWS: display, native article, dan media sosial.',
+    'Rate card dan format iklan di KABARLOKA: display, native article, dan media sosial.',
 };
 
 const stats = [
@@ -76,7 +76,7 @@ export default function IklanPage() {
           <div className="relative pb-10 pt-2">
             <p className="eyebrow text-white/70">Kerja Sama Komersial</p>
             <h1 className="mt-2 font-serif text-display font-black tracking-tight text-white">
-              Beriklan di INDONEWS
+              Beriklan di KABARLOKA
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/80">
               Menjangkau pembaca urban, terdidik, dan berdaya beli tinggi —

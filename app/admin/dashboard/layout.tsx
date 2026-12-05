@@ -10,9 +10,9 @@ import { LogoutButton } from './logout-button';
 export const metadata: Metadata = {
   title: {
     default: 'Dashboard Admin',
-    template: '%s | INDONEWS Admin',
+    template: '%s | KABARLOKA Admin',
   },
-  description: 'Kelola dan terbitkan berita INDONEWS.',
+  description: 'Kelola dan terbitkan berita KABARLOKA.',
 };
 
 export const dynamic = 'force-dynamic';
@@ -51,7 +51,7 @@ export default async function AdminDashboardLayout({
             </span>
             <div>
               <p className="text-[0.625rem] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-                INDONEWS
+                KABARLOKA
               </p>
               <p className="font-serif text-lg font-semibold leading-tight">
                 Ruang Redaksi

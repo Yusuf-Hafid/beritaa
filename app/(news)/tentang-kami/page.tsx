@@ -7,7 +7,7 @@ import { Breadcrumb } from '@/components/layout/breadcrumb';
 export const metadata: Metadata = {
   title: 'Tentang Kami',
   description:
-    'Profil INDONEWS: portal berita independen yang menyajikan liputan mendalam, akurat, dan terpercaya untuk pembaca Indonesia sejak 2013.',
+    'Profil KABARLOKA: portal berita independen yang menyajikan liputan mendalam, akurat, dan terpercaya untuk pembaca Indonesia sejak 2013.',
 };
 
 const stats = [
@@ -41,7 +41,7 @@ const values = [
 const milestones = [
   {
     year: '2013',
-    title: 'INDONEWS lahir sebagai buletin digital',
+    title: 'KABARLOKA lahir sebagai buletin digital',
     description:
       'Dimulai dari ruang redaksi kecil di Jakarta dengan empat jurnalis dan satu fokus: isu ekonomi yang jarang diliput media arus utama.',
   },
@@ -84,7 +84,7 @@ export default function TentangKamiPage() {
               Tentang Kami
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/80">
-              INDONEWS adalah portal berita independen yang berdiri sejak 2013.
+              KABARLOKA adalah portal berita independen yang berdiri sejak 2013.
               Kami meliput politik, ekonomi, hukum, teknologi, dan kehidupan
               sehari-hari dengan standar verifikasi yang ketat.
             </p>
@@ -101,7 +101,7 @@ export default function TentangKamiPage() {
             </h2>
             <p className="text-base leading-relaxed text-muted-foreground">
               Kami percaya bahwa informasi yang baik adalah fondasi masyarakat
-              yang sehat. Karena itu INDONEWS tidak mengejar kecepatan dengan
+              yang sehat. Karena itu KABARLOKA tidak mengejar kecepatan dengan
               mengorbankan ketepatan: sebuah berita baru tayang setelah klaim
               utamanya terverifikasi, sumbernya dapat dipertanggungjawabkan, dan
               konteksnya dijelaskan.
@@ -121,7 +121,7 @@ export default function TentangKamiPage() {
           </div>
 
           <aside className="rounded-2xl border border-border bg-card p-6 shadow-card">
-            <p className="eyebrow text-muted-foreground">INDONEWS dalam angka</p>
+            <p className="eyebrow text-muted-foreground">KABARLOKA dalam angka</p>
             <dl className="mt-4 grid grid-cols-2 gap-5">
               {stats.map((stat) => (
                 <div key={stat.label}>
@@ -138,7 +138,7 @@ export default function TentangKamiPage() {
             <div className="mt-6 border-t border-border pt-4">
               <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground">
                 <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
-                PT Indonews Media Nusantara, Jakarta Selatan. Terdaftar sebagai
+                PT Kabarloka Media Nusantara, Jakarta Selatan. Terdaftar sebagai
                 penerbit pers siber di Dewan Pers.
               </p>
             </div>

@@ -81,7 +81,7 @@ export function NewsletterForm() {
       }
 
       setStatus('success');
-      setMessage(t('Terima kasih! Anda telah berlangganan newsletter INDONEWS.'));
+      setMessage(t('Terima kasih! Anda telah berlangganan newsletter KABARLOKA.'));
       setEmail('');
       setSelectedEditions([]);
     } catch {

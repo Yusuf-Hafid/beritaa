@@ -4,7 +4,7 @@
 
 @layer base {
   :root {
-    /* ── INDONEWS Brand Colors ── */
+    /* ── KABARLOKA Brand Colors ── */
     --brand: 220 90% 50%;
     --brand-dark: 220 90% 40%;
     --brand-light: 220 90% 60%;
@@ -480,18 +480,18 @@
   }
 
   /* ── Prose styles for article body ── */
-  .prose-indonews > p {
+  .prose-kabarloka > p {
     font-size: 1.0625rem;
     line-height: 1.82;
     color: hsl(var(--muted-foreground));
     margin-bottom: 1.5rem;
   }
-  .prose-indonews > p:first-of-type {
+  .prose-kabarloka > p:first-of-type {
     font-size: 1.175rem;
     color: hsl(var(--foreground));
     font-weight: 500;
   }
-  .prose-indonews > p:first-of-type::first-letter {
+  .prose-kabarloka > p:first-of-type::first-letter {
     float: left;
     font-family: var(--font-serif), Georgia, serif;
     font-size: 3.8rem;
@@ -501,7 +501,7 @@
     margin-top: 0.08em;
     color: hsl(var(--brand));
   }
-  .prose-indonews > h2 {
+  .prose-kabarloka > h2 {
     font-family: var(--font-serif), Georgia, serif;
     font-size: 1.5rem;
     font-weight: 800;
@@ -509,14 +509,14 @@
     color: hsl(var(--foreground));
     letter-spacing: -0.015em;
   }
-  .prose-indonews > blockquote {
+  .prose-kabarloka > blockquote {
     border-left: 3px solid hsl(var(--brand));
     padding: 1rem 1.5rem;
     margin: 2rem 0;
     background: hsl(var(--muted));
     border-radius: 0 6px 6px 0;
   }
-  .prose-indonews > blockquote p {
+  .prose-kabarloka > blockquote p {
     font-family: var(--font-serif), Georgia, serif;
     font-size: 1.2rem;
     font-style: italic;
@@ -524,12 +524,12 @@
     color: hsl(var(--foreground));
     margin: 0;
   }
-  .prose-indonews figure img {
+  .prose-kabarloka figure img {
     width: 100%;
     border-radius: 6px;
     box-shadow: var(--shadow-card);
   }
-  .prose-indonews figcaption {
+  .prose-kabarloka figcaption {
     font-size: 0.75rem;
     color: hsl(var(--muted-foreground));
     margin-top: 0.5rem;
@@ -587,7 +587,7 @@
     text-decoration: none !important;
   }
 
-  .prose-indonews > p {
+  .prose-kabarloka > p {
     font-size: 11.5pt;
     line-height: 1.65;
     margin-bottom: 10pt;
@@ -595,13 +595,13 @@
     widows: 3;
   }
 
-  .prose-indonews > p:first-of-type {
+  .prose-kabarloka > p:first-of-type {
     font-size: 12.5pt;
     color: #000 !important;
   }
 
   /* Drop cap berwarna tidak diperlukan di kertas. */
-  .prose-indonews > p:first-of-type::first-letter {
+  .prose-kabarloka > p:first-of-type::first-letter {
     float: none;
     font-size: inherit;
     font-weight: 700;
@@ -610,19 +610,19 @@
     color: #000 !important;
   }
 
-  .prose-indonews > h2 {
+  .prose-kabarloka > h2 {
     font-size: 14pt;
     margin: 14pt 0 6pt;
     break-after: avoid;
   }
 
-  .prose-indonews > blockquote,
-  .prose-indonews figure,
+  .prose-kabarloka > blockquote,
+  .prose-kabarloka figure,
   figure {
     break-inside: avoid;
   }
 
-  .prose-indonews > blockquote {
+  .prose-kabarloka > blockquote {
     border-left-color: #333 !important;
     background: #f4f4f4 !important;
   }

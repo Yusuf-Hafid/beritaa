@@ -20,31 +20,31 @@ const fontSans = localFont({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://berita-indonews.vercel.app'),
+  metadataBase: new URL('https://kabarloka.vercel.app'),
   title: {
-    default: 'INDONEWS — Portal Berita Terkini Indonesia',
-    template: '%s | INDONEWS',
+    default: 'KABARLOKA — Portal Berita Terkini Indonesia',
+    template: '%s | KABARLOKA',
   },
   description:
-    'INDONEWS adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
-  keywords: ['berita', 'indo', 'indonews', 'berita indonesia', 'portal berita', 'berita terkini'],
+    'KABARLOKA adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
+  keywords: ['berita', 'indo', 'kabarloka', 'berita indonesia', 'portal berita', 'berita terkini'],
   alternates: {
     canonical: '/',
   },
   openGraph: {
-    title: 'INDONEWS — Portal Berita Terkini Indonesia',
+    title: 'KABARLOKA — Portal Berita Terkini Indonesia',
     description:
-      'INDONEWS adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
+      'KABARLOKA adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
     type: 'website',
     locale: 'id_ID',
-    siteName: 'INDONEWS',
-    url: 'https://berita-indonews.vercel.app/',
+    siteName: 'KABARLOKA',
+    url: 'https://kabarloka.vercel.app/',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'INDONEWS — Portal Berita Terkini Indonesia',
+    title: 'KABARLOKA — Portal Berita Terkini Indonesia',
     description:
-      'INDONEWS adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
+      'KABARLOKA adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
   },
   robots: {
     index: true,

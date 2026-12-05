@@ -45,7 +45,7 @@ export const mainNav: NavItem[] = [
 
 export const footerLinkGroups = [
   {
-    title: 'Tentang INDONEWS',
+    title: 'Tentang KABARLOKA',
     links: [
       { label: 'Tentang Kami', href: '/tentang-kami' },
       { label: 'Redaksi', href: '/redaksi' },

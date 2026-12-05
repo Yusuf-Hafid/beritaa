@@ -7,13 +7,13 @@ import { Breadcrumb } from '@/components/layout/breadcrumb';
 export const metadata: Metadata = {
   title: 'Pedoman Media',
   description:
-    'Pedoman pemberitaan media siber INDONEWS: verifikasi, keberimbangan, hak jawab, koreksi, konten pengguna, dan iklan.',
+    'Pedoman pemberitaan media siber KABARLOKA: verifikasi, keberimbangan, hak jawab, koreksi, konten pengguna, dan iklan.',
 };
 
 const guidelines = [
   {
     title: 'Ruang lingkup dan tanggung jawab',
-    body: 'Seluruh konten yang terbit di indonews.id berada di bawah tanggung jawab redaksi. Kontributor lepas, kolumnis, dan mitra konten terikat pada pedoman ini sebelum karyanya diterbitkan.',
+    body: 'Seluruh konten yang terbit di kabarloka.id berada di bawah tanggung jawab redaksi. Kontributor lepas, kolumnis, dan mitra konten terikat pada pedoman ini sebelum karyanya diterbitkan.',
   },
   {
     title: 'Verifikasi dan sumber',
@@ -29,7 +29,7 @@ const guidelines = [
   },
   {
     title: 'Larangan konten tertentu',
-    body: 'INDONEWS tidak memuat konten yang mendiskreditkan atas dasar suku, agama, ras, dan antargolongan, konten seksual eksplisit, kekerasan grafis tanpa konteks jurnalistik, maupun identitas anak yang berhadapan dengan hukum.',
+    body: 'KABARLOKA tidak memuat konten yang mendiskreditkan atas dasar suku, agama, ras, dan antargolongan, konten seksual eksplisit, kekerasan grafis tanpa konteks jurnalistik, maupun identitas anak yang berhadapan dengan hukum.',
   },
   {
     title: 'Konten buatan pengguna dan komentar',
@@ -44,7 +44,7 @@ const guidelines = [
 const correctionSteps = [
   {
     title: 'Ajukan permohonan',
-    body: 'Kirim rincian bagian yang dinilai keliru beserta bukti pendukung ke koreksi@indonews.id atau melalui formulir kontak.',
+    body: 'Kirim rincian bagian yang dinilai keliru beserta bukti pendukung ke koreksi@kabarloka.id atau melalui formulir kontak.',
   },
   {
     title: 'Verifikasi ulang',
@@ -75,7 +75,7 @@ export default function PedomanMediaPage() {
               Pedoman Media Siber
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/80">
-              Pegangan kerja seluruh jurnalis dan editor INDONEWS, disusun
+              Pegangan kerja seluruh jurnalis dan editor KABARLOKA, disusun
               dengan merujuk pada Pedoman Pemberitaan Media Siber dan Kode Etik
               Jurnalistik.
             </p>
@@ -88,7 +88,7 @@ export default function PedomanMediaPage() {
           {/* Guidelines */}
           <div className="lg:col-span-2">
             <p className="text-base leading-relaxed text-muted-foreground">
-              Pedoman ini berlaku untuk semua kanal INDONEWS: situs,
+              Pedoman ini berlaku untuk semua kanal KABARLOKA: situs,
               media sosial resmi, dan kanal distribusi lainnya. Pelanggaran
               terhadap pedoman ditangani oleh dewan redaksi dan dapat berujung
               pada sanksi editorial hingga pemutusan kerja sama.

@@ -15,7 +15,7 @@ export interface LanguageOption {
 }
 
 export const DEFAULT_LANGUAGE = 'id';
-export const LANGUAGE_COOKIE = 'indonews_lang';
+export const LANGUAGE_COOKIE = 'kabarloka_lang';
 
 export const LANGUAGES: LanguageOption[] = [
   { code: 'id', locale: 'id-ID', native: 'Bahasa Indonesia', english: 'Indonesian', flag: 'ID' },

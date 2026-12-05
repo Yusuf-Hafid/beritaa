@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from 'react';
 import { Header } from '@/components/layout/header';
 import { BreakingTicker } from '@/components/layout/breaking-ticker';
 import { Footer } from '@/components/layout/footer';
+import { Container } from '@/components/ui/container';
 import { getMegaMenuArticles, getSearchIndex } from '@/lib/get-articles';
 import { LanguageProvider } from '@/components/providers/language-provider';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -19,6 +20,23 @@ async function HeaderData({ lang }: { lang: string }) {
   return <Header searchIndex={searchIndex} megaArticles={megaArticles} />;
 }
 
+/**
+ * Ticker breaking memuat feed berita sendiri. Fallback ini memakai tinggi yang
+ * sama (border + py-2) supaya isi halaman tidak bergeser saat ticker muncul.
+ */
+function BreakingTickerFallback() {
+  return (
+    <div className="border-b border-border bg-ink" aria-hidden>
+      <Container>
+        <div className="flex animate-pulse items-center gap-3 py-2">
+          <div className="h-6 w-24 flex-shrink-0 rounded-[4px] bg-white/20" />
+          <div className="h-4 flex-1 rounded-sm bg-white/10" />
+        </div>
+      </Container>
+    </div>
+  );
+}
+
 export default async function NewsLayout({ children }: { children: ReactNode }) {
   const { lang, messages } = await getServerI18n();
 
@@ -29,7 +47,9 @@ export default async function NewsLayout({ children }: { children: ReactNode }) 
       <Suspense fallback={<Header />}>
         <HeaderData lang={lang} />
       </Suspense>
-      <BreakingTicker />
+      <Suspense fallback={<BreakingTickerFallback />}>
+        <BreakingTicker />
+      </Suspense>
       <main id="main-content" className="flex-1">
         {children}
       </main>

@@ -6,7 +6,7 @@ import { Breadcrumb } from '@/components/layout/breadcrumb';
 export const metadata: Metadata = {
   title: 'Karier',
   description:
-    'Lowongan kerja di INDONEWS untuk reporter, editor, dan tim produk digital. Lihat posisi terbuka dan cara melamar.',
+    'Lowongan kerja di KABARLOKA untuk reporter, editor, dan tim produk digital. Lihat posisi terbuka dan cara melamar.',
 };
 
 const benefits = [
@@ -84,7 +84,7 @@ export default function KarierPage() {
         <Container>
           <Breadcrumb items={[{ label: 'Karier' }]} />
           <div className="relative pb-10 pt-2">
-            <p className="eyebrow text-white/70">Bekerja di INDONEWS</p>
+            <p className="eyebrow text-white/70">Bekerja di KABARLOKA</p>
             <h1 className="mt-2 font-serif text-display font-black tracking-tight text-white">
               Karier
             </h1>
@@ -180,7 +180,7 @@ export default function KarierPage() {
                 </ul>
 
                 <a
-                  href={`mailto:karier@indonews.id?subject=${encodeURIComponent(
+                  href={`mailto:karier@kabarloka.id?subject=${encodeURIComponent(
                     `Lamaran: ${job.title}`,
                   )}`}
                   className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-xs font-extrabold uppercase tracking-[0.08em] text-brand-foreground transition-colors hover:bg-brand-dark"
@@ -209,7 +209,7 @@ export default function KarierPage() {
             <li>
               <p className="text-sm font-bold text-foreground">2. Kirim email</p>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                Tujuan <span className="text-foreground">karier@indonews.id</span> dengan subjek
+                Tujuan <span className="text-foreground">karier@kabarloka.id</span> dengan subjek
                 &quot;Lamaran: Nama Posisi&quot;.
               </p>
             </li>
@@ -224,7 +224,7 @@ export default function KarierPage() {
           <p className="mt-5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             Tidak ada posisi yang cocok?
             <a
-              href="mailto:karier@indonews.id?subject=Lamaran%20spontan"
+              href="mailto:karier@kabarloka.id?subject=Lamaran%20spontan"
               className="inline-flex items-center gap-1 font-bold text-brand hover:text-brand-dark"
             >
               Kirim lamaran spontan

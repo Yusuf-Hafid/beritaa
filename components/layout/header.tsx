@@ -99,16 +99,16 @@ export function Header({
               if (pathname === "/") window.scrollTo({ top: 0 });
             }}
             className="group relative z-10 flex flex-shrink-0 cursor-pointer select-none flex-col items-start"
-            aria-label="INDONEWS — Beranda"
+            aria-label="KABARLOKA — Beranda"
           >
             {/* Wordmark editorial gaya Kompas: teks murni tanpa aset gambar,
                 dengan tagline kecil di bawahnya. Ukuran mengikuti mode terang/
                 gelap dan mengecil di layar sempit agar tidak terpotong. */}
             <span className="select-none font-serif text-xl font-black uppercase leading-none tracking-[-0.02em] text-foreground transition-colors duration-300 group-hover:text-brand sm:text-2xl">
-              INDONEWS
+              KABARLOKA
             </span>
             <span className="mt-1 select-none text-[0.4375rem] font-bold uppercase leading-none tracking-[0.24em] text-muted-foreground transition-colors duration-300 group-hover:text-brand sm:text-[0.5rem]">
-              Akurat • Cepat • Terpercaya
+              Tajam Mengawal Fakta
             </span>
           </Link>
 

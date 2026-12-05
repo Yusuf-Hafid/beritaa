@@ -1,12 +1,18 @@
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { Container } from '@/components/ui/container';
+import {
+  ArticleGridSkeleton,
+  SidebarSkeleton,
+} from '@/components/ui/skeleton';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 import { ArticleCard } from '@/components/news/article-card';
 import { Sidebar } from '@/components/news/sidebar';
 import { getCategory, categories } from '@/data/categories';
 import { getArticlesByCategory } from '@/lib/get-articles';
 import { getServerI18n } from '@/lib/i18n/server';
+import type { Translator } from '@/lib/i18n/translator';
 import { cn } from '@/lib/utils';
 import type { CategorySlug } from '@/lib/types';
 
@@ -27,21 +33,21 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
   return {
     title: `${category.name} — Berita Terkini`,
     description: category.description,
-    keywords: ['berita', 'indo', 'indonews', category.name.toLowerCase(), 'berita ' + category.name.toLowerCase()],
+    keywords: ['berita', 'indo', 'kabarloka', category.name.toLowerCase(), 'berita ' + category.name.toLowerCase()],
     alternates: {
       canonical: `/${category.slug}`,
     },
     openGraph: {
-      title: `${category.name} — Berita Terkini | INDONEWS`,
+      title: `${category.name} — Berita Terkini | KABARLOKA`,
       description: category.description,
       type: 'website',
-      url: `https://berita-indonews.vercel.app/${category.slug}`,
-      siteName: 'INDONEWS',
+      url: `https://kabarloka.vercel.app/${category.slug}`,
+      siteName: 'KABARLOKA',
       locale: 'id_ID',
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${category.name} — Berita Terkini | INDONEWS`,
+      title: `${category.name} — Berita Terkini | KABARLOKA`,
       description: category.description,
     },
   };
@@ -58,13 +64,49 @@ const subTopikMap: Record<string, string[]> = {
   hukum: ['Putusan', 'Regulasi', 'Advokasi', 'Kriminal'],
 };
 
+interface CategoryArticlesProps {
+  category: CategorySlug;
+  lang: string;
+  t: Translator;
+}
+
+/**
+ * Daftar artikel dimuat terpisah dari header kategori, jadi judul, deskripsi,
+ * dan pill topik tampil lebih dulu sementara artikel menyusul.
+ */
+async function CategoryArticles({ category, lang, t }: CategoryArticlesProps) {
+  const articles = await getArticlesByCategory(category, lang);
+
+  if (articles.length === 0) {
+    return (
+      <div className="rounded-2xl border border-dashed border-border p-16 text-center">
+        <p className="text-muted-foreground">
+          {t('Belum ada artikel di kategori ini. Silakan kembali nanti.')}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6 sm:grid-cols-2">
+      {articles.map((article, index) => (
+        <ArticleCard
+          key={article.id}
+          article={article}
+          variant="default"
+          priority={index === 0}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { category: categorySlug } = await params;
   const { lang, t } = await getServerI18n();
   const category = getCategory(categorySlug);
   if (!category) notFound();
 
-  const categoryArticles = await getArticlesByCategory(category.slug, lang);
   const subTopiks = subTopikMap[categorySlug] ?? [];
 
   return (
@@ -132,32 +174,17 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         <div className="grid gap-10 lg:grid-cols-3">
           {/* Article grid */}
           <div className="lg:col-span-2">
-            {categoryArticles.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-border p-16 text-center">
-                <p className="text-muted-foreground">
-                  {t('Belum ada artikel di kategori ini. Silakan kembali nanti.')}
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="grid gap-6 sm:grid-cols-2">
-                  {categoryArticles.map((article, index) => (
-                    <ArticleCard
-                      key={article.id}
-                      article={article}
-                      variant="default"
-                      priority={index === 0}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
+            <Suspense fallback={<ArticleGridSkeleton count={6} />}>
+              <CategoryArticles category={category.slug} lang={lang} t={t} />
+            </Suspense>
           </div>
 
           {/* Sidebar */}
           <div className="lg:col-span-1">
             <div className="sticky top-24">
-              <Sidebar />
+              <Suspense fallback={<SidebarSkeleton />}>
+                <Sidebar />
+              </Suspense>
             </div>
           </div>
         </div>

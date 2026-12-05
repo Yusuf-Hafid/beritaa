@@ -6,8 +6,8 @@ export const ADMIN_COOKIE_NAME = 'admin_token';
 export const ADMIN_TOKEN_TTL_SECONDS = 60 * 60 * 8;
 
 const JWT_ALGORITHM = 'HS256';
-const JWT_ISSUER = 'indonews-admin';
-const JWT_AUDIENCE = 'indonews-admin-panel';
+const JWT_ISSUER = 'kabarloka-admin';
+const JWT_AUDIENCE = 'kabarloka-admin-panel';
 
 export interface AdminSession extends JWTPayload {
   sub: string;

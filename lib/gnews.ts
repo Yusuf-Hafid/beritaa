@@ -2075,7 +2075,7 @@ async function requestFallback(
  * satu kalimat. Enrichment dibatasi global agar banyak feed yang dirender
  * bersamaan tidak membanjiri situs sumber.
  */
-const LIST_ENRICH_CONCURRENCY = 2;
+const LIST_ENRICH_CONCURRENCY = 8;
 let activeEnrichments = 0;
 /** Maksimum kandidat yang diperkaya per feed agar tidak memicu puluhan fetch. */
 const MAX_ENRICH_SCAN = 6;
@@ -2384,7 +2384,7 @@ const FULLTEXT_MAX_PARAGRAPHS = 30;
 const FULLTEXT_MAX_CHARS = 18_000;
 const FULLTEXT_MIN_CHARS = 300;
 /** Timeout singkat untuk fetch fulltext (ms) — hindari stuck di SSR. */
-const FULLTEXT_TIMEOUT_MS = 4000;
+const FULLTEXT_TIMEOUT_MS = 2500;
 
 type FullTextSource = 'antara' | 'cnn' | 'detik' | 'sindonews';
 
@@ -2857,6 +2857,13 @@ async function localizeArticleForDetail(
  */
 const refreshingFeeds = new Set<string>();
 
+/**
+ * Satu komputasi per key. Beranda, sidebar, mega menu, dan indeks pencarian
+ * meminta feed yang sama pada render yang sama; tanpa ini feed dihitung
+ * beberapa kali sekaligus dan hasilnya berebut slot enrichment.
+ */
+const inflightFeeds = new Map<string, Promise<NewsFeedResult>>();
+
 async function requestFeed(
   request: FeedRequest,
 ): Promise<NewsFeedResult> {
@@ -2884,5 +2891,14 @@ async function requestFeed(
     return cached.value;
   }
 
-  return computeFeed(request);
+  const running = inflightFeeds.get(cacheKey);
+  if (running) return running;
+
+  const pending = computeFeed(request).finally(() => {
+    inflightFeeds.delete(cacheKey);
+  });
+
+  inflightFeeds.set(cacheKey, pending);
+
+  return pending;
 }

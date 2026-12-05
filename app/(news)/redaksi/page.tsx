@@ -7,7 +7,7 @@ import { Breadcrumb } from '@/components/layout/breadcrumb';
 export const metadata: Metadata = {
   title: 'Redaksi',
   description:
-    'Susunan dewan redaksi INDONEWS, penanggung jawab desk, dan kontak resmi ruang redaksi.',
+    'Susunan dewan redaksi KABARLOKA, penanggung jawab desk, dan kontak resmi ruang redaksi.',
 };
 
 const leaders = [
@@ -68,7 +68,7 @@ export default function RedaksiPage() {
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/80">
               Tim yang bertanggung jawab atas setiap berita yang terbit di
-              INDONEWS — dari verifikasi fakta hingga keputusan akhir
+              KABARLOKA — dari verifikasi fakta hingga keputusan akhir
               penyuntingan.
             </p>
           </div>
@@ -190,9 +190,9 @@ export default function RedaksiPage() {
               <li className="flex items-start gap-2.5">
                 <Mail className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
                 <span>
-                  Redaksi: <span className="text-foreground">redaksi@indonews.id</span>
+                  Redaksi: <span className="text-foreground">redaksi@kabarloka.id</span>
                   <br />
-                  Hak jawab: <span className="text-foreground">koreksi@indonews.id</span>
+                  Hak jawab: <span className="text-foreground">koreksi@kabarloka.id</span>
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
