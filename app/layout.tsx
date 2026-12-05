@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     template: '%s | INDONEWS',
   },
   description:
-    'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+    'INDONEWS adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
   keywords: ['berita', 'indo', 'indonews', 'berita indonesia', 'portal berita', 'berita terkini'],
   alternates: {
     canonical: '/',
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'INDONEWS — Portal Berita Terkini Indonesia',
     description:
-      'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+      'INDONEWS adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
     type: 'website',
     locale: 'id_ID',
     siteName: 'INDONEWS',
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'INDONEWS — Portal Berita Terkini Indonesia',
     description:
-      'INDONEWS adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, INDONEWS menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
+      'INDONEWS adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
   },
   robots: {
     index: true,

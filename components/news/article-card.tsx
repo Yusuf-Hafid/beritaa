@@ -168,6 +168,8 @@ function LeadCard({
   className?: string;
 }) {
   const Heading = headingLevel;
+  // Judul lead tampil dua kali (overlay desktop + blok mobile): hanya satu <h1> per halaman.
+  const MobileHeading = headingLevel === 'h1' ? 'h2' : headingLevel;
 
   return (
     <article
@@ -219,9 +221,9 @@ function LeadCard({
           <div className="flex flex-wrap items-center gap-2">
             <CategoryBadge slug={article.category} asLink={false} />
           </div>
-          <Heading className="mt-2 line-clamp-4 font-serif text-display-sm font-black leading-tight text-foreground transition-colors group-hover:text-brand">
+          <MobileHeading className="mt-2 line-clamp-4 font-serif text-display-sm font-black leading-tight text-foreground transition-colors group-hover:text-brand">
             {article.title}
-          </Heading>
+          </MobileHeading>
           <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
             {article.excerpt}
           </p>
