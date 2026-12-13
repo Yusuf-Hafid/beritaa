@@ -101,7 +101,7 @@ export default async function HomePage() {
         description: 'KABARLOKA adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, dan hiburan. Sebagai media berita indo yang berkomitmen pada verifikasi dan kecepatan, KABARLOKA menghadirkan informasi terpercaya untuk pembaca di seluruh nusantara.',
         logo: {
           '@type': 'ImageObject',
-          url: 'https://kabarloka.vercel.app/icon.svg',
+          url: 'https://kabarloka.vercel.app/kabarloka.svg',
         },
       },
     ],

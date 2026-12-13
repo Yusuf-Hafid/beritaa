@@ -28,6 +28,11 @@ export const metadata: Metadata = {
   description:
     'KABARLOKA adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
   keywords: ['berita', 'indo', 'kabarloka', 'berita indonesia', 'portal berita', 'berita terkini'],
+  applicationName: 'KABARLOKA',
+  icons: {
+    icon: [{ url: '/kabarloka.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/kabarloka.svg', type: 'image/svg+xml' }],
+  },
   alternates: {
     canonical: '/',
   },

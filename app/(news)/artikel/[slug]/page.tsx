@@ -92,7 +92,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
       name: 'KABARLOKA',
       logo: {
         '@type': 'ImageObject',
-        url: 'https://kabarloka.vercel.app/icon.svg',
+        url: 'https://kabarloka.vercel.app/kabarloka.svg',
       },
     },
     mainEntityOfPage: {

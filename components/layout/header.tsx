@@ -87,6 +87,7 @@ export function Header({
       <Container>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 xl:gap-x-4">
           {/* ── Logo ── */}
+          <div className="relative z-10 flex flex-shrink-0 flex-col items-start">
           <Link
             href="/"
             draggable={false}
@@ -98,7 +99,7 @@ export function Header({
               // logo take them back to the top when they are already on the home page.
               if (pathname === "/") window.scrollTo({ top: 0 });
             }}
-            className="group relative z-10 flex flex-shrink-0 cursor-pointer select-none flex-col items-start"
+            className="group flex cursor-pointer select-none flex-col items-start"
             aria-label="KABARLOKA — Beranda"
           >
             {/* Wordmark editorial gaya Kompas: teks murni tanpa aset gambar,
@@ -111,6 +112,14 @@ export function Header({
               Tajam Mengawal Fakta
             </span>
           </Link>
+            {/* Pemicu newsletter tepat di bawah wordmark KABARLOKA. */}
+            <Link
+              href="/newsletter"
+              className="mt-1.5 inline-flex cursor-pointer items-center rounded-full border border-brand/30 px-2 py-[3px] text-[0.4375rem] font-extrabold uppercase leading-none tracking-[0.18em] text-brand transition-colors duration-200 hover:bg-brand hover:text-white sm:text-[0.5rem]"
+            >
+              {t('NEWSLETTER')}
+            </Link>
+          </div>
 
           {/* ── Desktop Nav ── */}
           <nav
