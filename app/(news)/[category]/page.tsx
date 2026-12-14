@@ -98,12 +98,6 @@ const subTopikMap: Record<string, SubTopikItem[]> = {
     { label: 'Selebritas', slug: 'selebritas', keywords: ['selebritas', 'seleb', 'artis', 'selebgram'] },
     { label: 'Streaming', slug: 'streaming', keywords: ['netflix', 'disney', 'vidio', 'serial', 'series'] },
   ],
-  'gaya-hidup': [
-    { label: 'Kesehatan', slug: 'kesehatan', keywords: ['kesehatan', 'sehat', 'penyakit', 'dokter', 'rumah sakit', 'gizi'] },
-    { label: 'Kuliner', slug: 'kuliner', keywords: ['makanan', 'resep', 'restoran', 'masakan', 'kopi'] },
-    { label: 'Travel', slug: 'travel', keywords: ['wisata', 'liburan', 'destinasi', 'hotel', 'penerbangan'] },
-    { label: 'Fashion', slug: 'fashion', keywords: ['mode', 'busana', 'outfit', 'denim'] },
-  ],
   hukum: [
     { label: 'Putusan', slug: 'putusan', keywords: ['putusan', 'vonis', 'sidang', 'hakim', 'pengadilan', 'mahkamah'] },
     { label: 'Regulasi', slug: 'regulasi', keywords: ['aturan', 'undang-undang', 'peraturan', 'kebijakan'] },

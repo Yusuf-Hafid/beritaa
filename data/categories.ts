@@ -38,12 +38,6 @@ export const categories: Category[] = [
     description: 'Film, musik, selebritas, dan khazanah industri hiburan tanah air.',
   },
   {
-    slug: 'gaya-hidup',
-    name: 'Gaya Hidup',
-    color: 'hsl(15 55% 47%)',
-    description: 'Kesehatan, kuliner, travel, dan inspirasi kehidupan sehari-hari.',
-  },
-  {
     slug: 'hukum',
     name: 'Hukum',
     color: 'hsl(210 40% 42%)',

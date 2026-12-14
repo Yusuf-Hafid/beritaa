@@ -111,13 +111,6 @@ export function Header({
               Tajam Mengawal Fakta
             </span>
           </Link>
-            {/* Pemicu newsletter tepat di bawah wordmark KABARLOKA. */}
-            <Link
-              href="/newsletter"
-              className="mt-1.5 inline-flex cursor-pointer items-center rounded-full border border-brand/30 px-2 py-[3px] text-[0.4375rem] font-extrabold uppercase leading-none tracking-[0.18em] text-brand transition-colors duration-200 hover:bg-brand hover:text-white sm:text-[0.5rem]"
-            >
-              {t('NEWSLETTER')}
-            </Link>
           </div>
 
           {/* ── Desktop Nav ── */}

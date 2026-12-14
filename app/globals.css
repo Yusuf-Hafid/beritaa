@@ -115,6 +115,7 @@
 @layer base {
   * {
     @apply border-border;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
@@ -302,28 +303,6 @@
   }
   .animate-dot-pulse {
     animation: dot-pulse 1.4s ease-in-out infinite;
-  }
-
-  /* ── Ticker marquee ── */
-  @keyframes ticker {
-    0%   { transform: translate3d(0, 0, 0); }
-    100% { transform: translate3d(-50%, 0, 0); }
-  }
-  .ticker-viewport {
-    overflow: hidden;
-    position: relative;
-    mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
-    -webkit-mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
-  }
-  .ticker-track {
-    display: flex;
-    width: max-content;
-    animation: ticker 40s linear infinite;
-    will-change: transform;
-  }
-  .ticker-track.is-paused,
-  .ticker-track:hover {
-    animation-play-state: paused;
   }
 
   /* ── Economy Slider Editorial Terminal Styling ── */

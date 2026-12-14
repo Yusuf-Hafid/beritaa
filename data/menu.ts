@@ -32,11 +32,6 @@ export const mainNav: NavItem[] = [
     megaMenu: { title: 'Hiburan', description: 'Film, musik, dan selebritas' },
   },
   {
-    label: 'Gaya Hidup',
-    href: '/gaya-hidup',
-    megaMenu: { title: 'Gaya Hidup', description: 'Kesehatan, kuliner, dan travel' },
-  },
-  {
     label: 'Hukum',
     href: '/hukum',
     megaMenu: { title: 'Hukum', description: 'Putusan, regulasi, dan perkembangan hukum' },

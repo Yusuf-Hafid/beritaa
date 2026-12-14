@@ -187,7 +187,6 @@ function LeadCard({
             className="object-cover transition-transform duration-700 ease-editorial group-hover:scale-105"
             priority={priority}
           />
-          {article.isBreaking && <BreakingBadge />}
 
           {/* Full overlay with solid contrast fallback for white text */}
           <div

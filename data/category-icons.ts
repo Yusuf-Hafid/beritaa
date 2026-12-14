@@ -2,7 +2,6 @@ import {
   Clapperboard,
   Cpu,
   Globe,
-  Heart,
   Landmark,
   Scale,
   TrendingUp,
@@ -24,7 +23,6 @@ export const categoryIcons: Record<string, LucideIcon> = {
   olahraga: Trophy,
   teknologi: Cpu,
   hiburan: Clapperboard,
-  'gaya-hidup': Heart,
   hukum: Scale,
 };
 
