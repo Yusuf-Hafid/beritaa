@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   title: 'Redaksi',
   description:
     'Susunan dewan redaksi KABARLOKA, penanggung jawab desk, dan kontak resmi ruang redaksi.',
+  alternates: {
+    canonical: '/redaksi',
+  },
 };
 
 const leaders = [

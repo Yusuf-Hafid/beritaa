@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   title: 'Tentang Kami',
   description:
     'Profil KABARLOKA: portal berita independen yang menyajikan liputan mendalam, akurat, dan terpercaya untuk pembaca Indonesia sejak 2013.',
+  alternates: {
+    canonical: '/tentang-kami',
+  },
 };
 
 const stats = [

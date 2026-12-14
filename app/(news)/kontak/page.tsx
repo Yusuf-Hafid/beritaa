@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   title: 'Kontak',
   description:
     'Hubungi redaksi KABARLOKA untuk koreksi berita, hak jawab, kerja sama iklan, atau pertanyaan umum.',
+  alternates: {
+    canonical: '/kontak',
+  },
 };
 
 const channels = [

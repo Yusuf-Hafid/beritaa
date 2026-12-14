@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   title: 'Pedoman Media',
   description:
     'Pedoman pemberitaan media siber KABARLOKA: verifikasi, keberimbangan, hak jawab, koreksi, konten pengguna, dan iklan.',
+  alternates: {
+    canonical: '/pedoman-media',
+  },
 };
 
 const guidelines = [

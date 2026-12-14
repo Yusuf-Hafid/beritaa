@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   title: 'Arsip',
   description:
     'Arsip pemberitaan KABARLOKA, lengkap dengan kategori.',
+  alternates: {
+    canonical: '/arsip',
+  },
 };
 
 export default async function ArsipPage() {

@@ -16,6 +16,13 @@ import { Reveal } from '@/components/shared/reveal';
 import { getHomepageArticles } from '@/lib/get-articles';
 import { getServerI18n } from '@/lib/i18n/server';
 import type { CategorySlug } from '@/lib/types';
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: '/',
+  },
+};
 
 export default async function HomePage() {
   const { lang, t } = await getServerI18n();

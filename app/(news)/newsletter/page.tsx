@@ -13,6 +13,9 @@ export const metadata: Metadata = {
   title: 'Newsletter',
   description:
     'Berlangganan newsletter KABARLOKA: ringkasan berita harian, analisis ekonomi, dan kurasi teknologi langsung ke email Anda.',
+  alternates: {
+    canonical: '/newsletter',
+  },
 };
 
 /** Jumlah pembaca mengikuti database, jadi halaman dirender saat diminta. */

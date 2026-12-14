@@ -7,6 +7,9 @@ export const metadata: Metadata = {
   title: 'Karier',
   description:
     'Lowongan kerja di KABARLOKA untuk reporter, editor, dan tim produk digital. Lihat posisi terbuka dan cara melamar.',
+  alternates: {
+    canonical: '/karier',
+  },
 };
 
 const benefits = [

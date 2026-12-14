@@ -33,9 +33,6 @@ export const metadata: Metadata = {
     icon: [{ url: '/kabarloka.svg', type: 'image/svg+xml' }],
     apple: [{ url: '/kabarloka.svg', type: 'image/svg+xml' }],
   },
-  alternates: {
-    canonical: '/',
-  },
   openGraph: {
     title: 'KABARLOKA — Portal Berita Terkini Indonesia',
     description:

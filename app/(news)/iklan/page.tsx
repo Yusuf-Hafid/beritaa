@@ -8,6 +8,9 @@ export const metadata: Metadata = {
   title: 'Iklan',
   description:
     'Rate card dan format iklan di KABARLOKA: display, native article, dan media sosial.',
+  alternates: {
+    canonical: '/iklan',
+  },
 };
 
 const stats = [
