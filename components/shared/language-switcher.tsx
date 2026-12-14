@@ -84,7 +84,7 @@ export function LanguageSwitcher({
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={t('Ganti bahasa')}
+        aria-label={`${t('Ganti bahasa')}: ${current?.code ?? lang}`}
         title={t('Ganti bahasa')}
         className={cn(
           'flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2.5 text-[0.625rem] font-extrabold uppercase tracking-[0.08em] text-foreground transition-colors hover:border-brand hover:text-brand',
