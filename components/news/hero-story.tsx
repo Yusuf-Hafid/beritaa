@@ -66,7 +66,7 @@ export function HeroStory({
                   >
                     {/* Number */}
                     <span
-                      className="font-serif text-3xl font-black leading-none text-muted-foreground/30 transition-colors group-hover:text-brand flex-shrink-0"
+                      className="font-serif text-3xl font-black leading-none text-muted-foreground/80 transition-colors group-hover:text-brand flex-shrink-0"
                       aria-hidden
                     >
                       0{index + 1}

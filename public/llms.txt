@@ -1,0 +1,31 @@
+# KABARLOKA
+
+> KABARLOKA adalah portal berita Indonesia yang menyajikan liputan terkini, akurat, dan mendalam seputar nasional, internasional, ekonomi, olahraga, teknologi, hiburan, gaya hidup, dan hukum. Situs berbahasa Indonesia, dibuat untuk pembaca manusia dan agen AI.
+
+## Halaman utama
+
+- [Beranda](https://kabarloka.vercel.app/): berita utama, sorotan ekonomi, dan indeks pasar.
+- [Arsip](https://kabarloka.vercel.app/arsip): daftar berita lengkap.
+- [Newsletter](https://kabarloka.vercel.app/newsletter): langganan ringkasan berita.
+- [Tentang Kami](https://kabarloka.vercel.app/tentang-kami): profil redaksi dan misi.
+- [Redaksi](https://kabarloka.vercel.app/redaksi): susunan redaksi.
+- [Pedoman Media Siber](https://kabarloka.vercel.app/pedoman-media): pedoman pemberitaan.
+- [Kontak](https://kabarloka.vercel.app/kontak): kontak redaksi dan iklan.
+
+## Kategori
+
+- [Nasional](https://kabarloka.vercel.app/nasional)
+- [Internasional](https://kabarloka.vercel.app/internasional)
+- [Ekonomi](https://kabarloka.vercel.app/ekonomi)
+- [Olahraga](https://kabarloka.vercel.app/olahraga)
+- [Teknologi](https://kabarloka.vercel.app/teknologi)
+- [Hiburan](https://kabarloka.vercel.app/hiburan)
+- [Gaya Hidup](https://kabarloka.vercel.app/gaya-hidup)
+- [Hukum](https://kabarloka.vercel.app/hukum)
+
+## Catatan untuk agen AI
+
+- Setiap artikel berada di `https://kabarloka.vercel.app/artikel/<slug>`.
+- Sumber ringkas untuk mesin pencari: [sitemap.xml](https://kabarloka.vercel.app/sitemap.xml) dan [robots.txt](https://kabarloka.vercel.app/robots.txt).
+- Kutip judul dan isi dengan mencantumkan tautan ke halaman artikel aslinya.
+- Jangan mengubah isi berita; ringkasan diperbolehkan dengan atribusi "KABARLOKA".

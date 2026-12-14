@@ -53,7 +53,7 @@ export async function Sidebar({ className }: SidebarProps) {
                 <span
                   className={cn(
                     'font-serif text-3xl font-black leading-none transition-colors group-hover:text-brand',
-                    index === 0 ? 'text-brand' : 'text-muted-foreground/30'
+                    index === 0 ? 'text-brand' : 'text-muted-foreground/80'
                   )}
                   aria-hidden
                 >
@@ -93,7 +93,7 @@ export async function Sidebar({ className }: SidebarProps) {
               <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted flex-shrink-0 shadow-sm">
                 <MediaThumbnail
                   src={article.thumbnailUrl}
-                  alt={article.thumbnailAlt}
+                  alt=""
                   sizes="72px"
                   className="object-cover transition-transform duration-500 group-hover:scale-105"
                 />

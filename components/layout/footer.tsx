@@ -33,7 +33,6 @@ export function Footer() {
               href="/"
               draggable={false}
               className="group inline-flex cursor-pointer select-none items-center"
-              aria-label="KABARLOKA — Beranda"
             >
               {/* Wordmark editorial gaya Kompas: teks murni, tanpa aset gambar,
                   dengan tagline kecil di bawahnya. Berlaku di mode terang &

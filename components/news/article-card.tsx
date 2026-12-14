@@ -266,9 +266,11 @@ function CompactCard({
           </span>
         )}
         <div className="card-media relative aspect-[4/3] overflow-hidden rounded-md bg-muted flex-shrink-0 shadow-sm">
+          {/* Judul di samping gambar sudah menyampaikan isi berita, jadi
+              gambar ini dekoratif agar pembaca layar tidak mendengar teks ganda. */}
           <MediaThumbnail
             src={article.thumbnailUrl}
-            alt={article.thumbnailAlt}
+            alt=""
             sizes="84px"
             className="object-cover transition-transform duration-500 ease-editorial group-hover:scale-105"
           />

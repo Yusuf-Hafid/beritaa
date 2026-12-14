@@ -135,7 +135,7 @@ export function NewsletterForm() {
       <button
         type="submit"
         disabled={status === 'loading'}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-brand-foreground transition-all hover:bg-brand/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand dark:bg-brand-dark py-3 text-xs font-extrabold uppercase tracking-[0.14em] text-brand-foreground transition-all hover:bg-brand-dark dark:hover:bg-brand-dark/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {status === 'loading' ? (
           <>

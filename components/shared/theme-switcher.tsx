@@ -253,14 +253,14 @@ export function ThemeSwitcher({ className, variant = 'icon' }: ThemeSwitcherProp
       aria-label={isDark ? t('Beralih ke mode terang') : t('Beralih ke mode gelap')}
       title={isDark ? t('Beralih ke mode terang') : t('Beralih ke mode gelap')}
       className={cn(
-        'group relative inline-flex items-center gap-2 rounded-full p-2 text-foreground transition-[background-color,color] duration-200 hover:bg-muted hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
+        'group relative inline-flex items-center gap-2 rounded-full p-2 text-foreground transition-[background-color] duration-200 hover:bg-muted hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
         className
       )}
     >
       <div className="relative h-5 w-5 flex-shrink-0">
         <Sun
           className={cn(
-            'absolute inset-0 h-5 w-5 transition-[transform,opacity,color] duration-200 transform',
+            'absolute inset-0 h-5 w-5 transition-[transform,opacity] duration-200 transform',
             isDark
               ? 'scale-100 rotate-0 text-amber-400 opacity-100'
               : 'scale-0 -rotate-90 opacity-0'
@@ -269,7 +269,7 @@ export function ThemeSwitcher({ className, variant = 'icon' }: ThemeSwitcherProp
         />
         <Moon
           className={cn(
-            'absolute inset-0 h-5 w-5 transition-[transform,opacity,color] duration-200 transform',
+            'absolute inset-0 h-5 w-5 transition-[transform,opacity] duration-200 transform',
             isDark
               ? 'scale-0 rotate-90 opacity-0'
               : 'scale-100 rotate-0 text-foreground group-hover:text-brand opacity-100'

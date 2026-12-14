@@ -100,7 +100,6 @@ export function Header({
               if (pathname === "/") window.scrollTo({ top: 0 });
             }}
             className="group flex cursor-pointer select-none flex-col items-start"
-            aria-label="KABARLOKA — Beranda"
           >
             {/* Wordmark editorial gaya Kompas: teks murni tanpa aset gambar,
                 dengan tagline kecil di bawahnya. Ukuran mengikuti mode terang/
@@ -245,7 +244,7 @@ export function Header({
             {/* Subscribe CTA */}
             <Link
               href="/newsletter"
-              className="hidden cursor-pointer whitespace-nowrap items-center gap-1.5 rounded-full bg-brand px-4 py-2 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-all duration-200 hover:bg-brand-dark hover:shadow-glow-brand lg:inline-flex"
+              className="hidden cursor-pointer whitespace-nowrap items-center gap-1.5 rounded-full bg-brand dark:bg-brand-dark px-4 py-2 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-all duration-200 hover:bg-brand-dark dark:hover:bg-brand-dark/90 hover:shadow-glow-brand lg:inline-flex"
             >
               {t('NEWSLETTER')}
             </Link>
@@ -306,7 +305,7 @@ export function Header({
                 <Link
                   href="/newsletter"
                   onClick={() => setMobileOpen(false)}
-                  className="block w-full cursor-pointer rounded-full bg-brand py-2.5 text-center text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-colors hover:bg-brand-dark"
+                  className="block w-full cursor-pointer rounded-full bg-brand dark:bg-brand-dark py-2.5 text-center text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-colors hover:bg-brand-dark dark:hover:bg-brand-dark/90"
                 >
                   {t('NEWSLETTER')}
                 </Link>

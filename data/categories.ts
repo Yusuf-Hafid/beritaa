@@ -16,13 +16,13 @@ export const categories: Category[] = [
   {
     slug: 'ekonomi',
     name: 'Ekonomi',
-    color: 'hsl(142 52% 36%)',
+    color: 'hsl(142 52% 34%)',
     description: 'Pasar, bisnis, keuangan, dan dinamika ekonomi dalam dan luar negeri.',
   },
   {
     slug: 'olahraga',
     name: 'Olahraga',
-    color: 'hsl(25 85% 52%)',
+    color: 'hsl(25 85% 40%)',
     description: 'Skor, transfer, dan sorotan dunia olahraga nasional dan internasional.',
   },
   {
@@ -34,13 +34,13 @@ export const categories: Category[] = [
   {
     slug: 'hiburan',
     name: 'Hiburan',
-    color: 'hsl(330 70% 52%)',
+    color: 'hsl(330 70% 50%)',
     description: 'Film, musik, selebritas, dan khazanah industri hiburan tanah air.',
   },
   {
     slug: 'gaya-hidup',
     name: 'Gaya Hidup',
-    color: 'hsl(15 55% 48%)',
+    color: 'hsl(15 55% 47%)',
     description: 'Kesehatan, kuliner, travel, dan inspirasi kehidupan sehari-hari.',
   },
   {

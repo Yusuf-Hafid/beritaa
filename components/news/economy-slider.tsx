@@ -235,7 +235,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
             const isActive = index === activeIndex;
 
             return (
-              <article
+              <div
                 key={slide.id}
                 id={`economy-slide-${slide.id}`}
                 className={cn('slider__slide', isActive && 'is-active')}
@@ -311,7 +311,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
                     </div>
                   </div>
                 </Link>
-              </article>
+              </div>
             );
           })}
         </div>

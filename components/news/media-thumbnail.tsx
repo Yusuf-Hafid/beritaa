@@ -28,10 +28,13 @@ interface FailureState {
 }
 
 function ThumbnailFallback({ alt }: { alt: string }) {
+  // Thumbnail tanpa teks alt bersifat dekoratif (mis. kartu ringkas yang
+  // judulnya sudah ada di sebelah gambar).
   return (
     <div
-      role="img"
-      aria-label={alt}
+      role={alt ? 'img' : undefined}
+      aria-label={alt || undefined}
+      aria-hidden={alt ? undefined : true}
       data-thumbnail-fallback
       className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-muted via-muted to-muted/50 text-muted-foreground"
     >
@@ -132,6 +135,7 @@ export function MediaThumbnail({
       fill
       sizes={sizes}
       priority={priority}
+      fetchPriority={priority ? 'high' : undefined}
       referrerPolicy="no-referrer"
       onError={handleImageError}
       className={className}
