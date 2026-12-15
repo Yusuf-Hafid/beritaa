@@ -6,6 +6,8 @@ import {
 } from '@/utils/supabase/server';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 /** Edisi yang tersedia di UI; nilai lain ditolak. */
 const EDITIONS = ['harian', 'ekonomi', 'mingguan'] as const;
@@ -179,7 +181,18 @@ export async function POST(request: Request) {
   const validatedSource = source === 'footer' ? 'footer' : 'page';
 
   if (!isSupabaseAdminConfigured()) {
-    console.error('[newsletter] Supabase admin client belum dikonfigurasi.');
+    console.error(
+      '[newsletter] Supabase admin client belum dikonfigurasi. ' +
+        'NEXT_PUBLIC_SUPABASE_URL=' +
+        (process.env.NEXT_PUBLIC_SUPABASE_URL ? 'set' : 'missing') +
+        ', SUPABASE_SERVICE_ROLE_KEY=' +
+        (process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_SERVICE_KEY ||
+        process.env.SUPABASE_SECRET_KEY ||
+        process.env.SUPABASE_SERVICE_ROLE
+          ? 'set'
+          : 'missing'),
+    );
     return fail('unavailable', 503);
   }
 
@@ -195,7 +208,12 @@ export async function POST(request: Request) {
     if (readError) {
       if (isMissingTable(readError)) {
         console.error(
-          '[newsletter] Tabel newsletter_subscribers belum ada. Jalankan supabase/migrations/20261202_create_newsletter_subscribers.sql.'
+          '[newsletter] Tabel newsletter_subscribers belum ada atau tidak dapat diakses. ' +
+            'code=' +
+            (readError.code ?? 'unknown') +
+            ', message=' +
+            (readError.message ?? 'unknown') +
+            '. Jalankan supabase/migrations/20261202_create_newsletter_subscribers.sql.'
         );
         return fail('unavailable', 503);
       }
@@ -222,7 +240,14 @@ export async function POST(request: Request) {
         return fail('server_error', 500);
       }
 
-      await sendWelcomeEmail(trimmedEmail, mergedEditions);
+      try {
+        await sendWelcomeEmail(trimmedEmail, mergedEditions);
+      } catch (emailError) {
+        console.error(
+          '[newsletter] unexpected welcome email error:',
+          emailError instanceof Error ? emailError.message : 'unknown',
+        );
+      }
 
       // Respons seragam agar tidak membocorkan status langganan sebuah email.
       return NextResponse.json({ success: true }, { status: 200 });
@@ -243,7 +268,12 @@ export async function POST(request: Request) {
       }
       if (isMissingTable(insertError)) {
         console.error(
-          '[newsletter] Tabel newsletter_subscribers belum ada. Jalankan supabase/migrations/20261202_create_newsletter_subscribers.sql.'
+          '[newsletter] Tabel newsletter_subscribers belum ada atau tidak dapat diakses. ' +
+            'code=' +
+            (insertError.code ?? 'unknown') +
+            ', message=' +
+            (insertError.message ?? 'unknown') +
+            '. Jalankan supabase/migrations/20261202_create_newsletter_subscribers.sql.'
         );
         return fail('unavailable', 503);
       }
@@ -251,7 +281,14 @@ export async function POST(request: Request) {
       return fail('server_error', 500);
     }
 
-    await sendWelcomeEmail(trimmedEmail, validatedEditions);
+    try {
+      await sendWelcomeEmail(trimmedEmail, validatedEditions);
+    } catch (emailError) {
+      console.error(
+        '[newsletter] unexpected welcome email error:',
+        emailError instanceof Error ? emailError.message : 'unknown',
+      );
+    }
 
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (error) {
