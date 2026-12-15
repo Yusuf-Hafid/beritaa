@@ -12,7 +12,7 @@ import {
 export const metadata: Metadata = {
   title: 'Newsletter',
   description:
-    'Berlangganan newsletter KABARLOKA: ringkasan berita harian, analisis ekonomi, dan kurasi teknologi langsung ke email Anda.',
+    'Berlangganan newsletter KABARLOKA: ringkasan berita harian, analisis ekonomi, dan analisis mingguan langsung ke email Anda.',
   alternates: {
     canonical: '/newsletter',
   },
@@ -24,7 +24,6 @@ export const dynamic = 'force-dynamic';
 const EDITIONS: NewsletterEditionId[] = [
   'harian',
   'ekonomi',
-  'teknologi',
   'mingguan',
 ];
 

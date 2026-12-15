@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { sendEmail } from '@/lib/mailer';
 import {
   createAdminClient,
   isSupabaseAdminConfigured,
@@ -7,7 +8,7 @@ import {
 export const runtime = 'nodejs';
 
 /** Edisi yang tersedia di UI; nilai lain ditolak. */
-const EDITIONS = ['harian', 'ekonomi', 'teknologi', 'mingguan'] as const;
+const EDITIONS = ['harian', 'ekonomi', 'mingguan'] as const;
 type Edition = (typeof EDITIONS)[number];
 
 const MAX_ATTEMPTS = 10;
@@ -100,6 +101,44 @@ function fail(code: string, status: number, headers?: Record<string, string>) {
   return NextResponse.json({ error: code }, { status, headers });
 }
 
+const EDITION_LABELS: Record<Edition, string> = {
+  harian: 'Ringkasan Harian',
+  ekonomi: 'Ekonomi & Pasar',
+  mingguan: 'Analisis Mingguan',
+};
+
+async function sendWelcomeEmail(email: string, editions: Edition[]): Promise<void> {
+  if (!process.env.GMAIL_USER?.trim() || !process.env.GMAIL_APP_PASSWORD?.trim()) {
+    console.warn('[newsletter] GMAIL_USER/GMAIL_APP_PASSWORD belum dikonfigurasi; email sambutan dilewati.');
+    return;
+  }
+
+  const editionList = editions.map((e) => EDITION_LABELS[e]).join(', ');
+
+  const html =
+    '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" /></head>' +
+    '<body style="font-family: Arial, sans-serif; color: #1a1a1a; line-height: 1.6;">' +
+    '<h2 style="color: #c0392b;">Selamat Datang di Newsletter KABARLOKA</h2>' +
+    '<p>Halo,</p>' +
+    '<p>Terima kasih telah berlangganan newsletter KABARLOKA. Anda akan menerima ringkasan berita pilihan langsung ke kotak masuk Anda.</p>' +
+    '<p><strong>Edisi yang Anda pilih:</strong> ' + editionList + '</p>' +
+    '<p>Kami tidak membagikan alamat email Anda ke pihak ketiga dan hanya mengirim email sesuai jadwal edisi.</p>' +
+    '<p>Salam,<br />Tim KABARLOKA</p>' +
+    '</body></html>';
+
+  const result = await sendEmail({
+    to: email,
+    subject: 'Selamat Datang di Newsletter KABARLOKA',
+    html,
+  });
+
+  if (result.ok) {
+    console.log('[newsletter] Email sambutan terkirim ke', email);
+  } else {
+    console.error('[newsletter] Gagal mengirim email sambutan:', result.error);
+  }
+}
+
 export async function POST(request: Request) {
   // Batasi semua percobaan, bukan hanya yang gagal validasi.
   const retryAfter = consumeAttempt(getClientKey(request), Date.now());
@@ -183,6 +222,8 @@ export async function POST(request: Request) {
         return fail('server_error', 500);
       }
 
+      await sendWelcomeEmail(trimmedEmail, mergedEditions);
+
       // Respons seragam agar tidak membocorkan status langganan sebuah email.
       return NextResponse.json({ success: true }, { status: 200 });
     }
@@ -209,6 +250,8 @@ export async function POST(request: Request) {
       console.error('[newsletter] insert failed:', insertError.message);
       return fail('server_error', 500);
     }
+
+    await sendWelcomeEmail(trimmedEmail, validatedEditions);
 
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (error) {

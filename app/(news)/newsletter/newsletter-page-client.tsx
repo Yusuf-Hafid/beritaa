@@ -12,7 +12,7 @@ import { Breadcrumb } from '@/components/layout/breadcrumb';
 import { NewsletterForm } from './newsletter-form';
 import { useI18n } from '@/components/providers/language-provider';
 
-export type NewsletterEditionId = 'harian' | 'ekonomi' | 'teknologi' | 'mingguan';
+export type NewsletterEditionId = 'harian' | 'ekonomi' | 'mingguan';
 
 export interface SubscriberCounts {
   total: number;

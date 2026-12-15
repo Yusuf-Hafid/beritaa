@@ -7,7 +7,6 @@ import { useI18n } from '@/components/providers/language-provider';
 const editions = [
   { id: 'harian', label: 'Ringkasan Harian', defaultChecked: true },
   { id: 'ekonomi', label: 'Ekonomi & Pasar', defaultChecked: true },
-  { id: 'teknologi', label: 'Teknologi', defaultChecked: false },
   { id: 'mingguan', label: 'Analisis Mingguan', defaultChecked: false },
 ] as const;
 
