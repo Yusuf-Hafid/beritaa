@@ -272,7 +272,8 @@ function cleanText(value?: string | null): string {
   if (!value) return '';
 
   return value
-    .replace(/\[\+?\d+ chars\]/gi, '')
+    .replace(/\.{2,}\s*\[\+?\d+\s*chars\]/gi, '')
+    .replace(/\[\+?\d+\s*chars\]/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

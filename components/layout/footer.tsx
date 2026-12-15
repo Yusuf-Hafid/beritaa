@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { ArrowUpRight, Mail, Rss } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { footerLinkGroups } from '@/data/menu';
-import { categories } from '@/data/categories';
 import { useI18n } from '@/components/providers/language-provider';
 import { NewsletterForm } from '@/components/shared/newsletter-form';
 
@@ -100,7 +99,7 @@ export function Footer() {
           </div>
 
           {/* Link groups */}
-          {footerLinkGroups.map((group) => (
+          {footerLinkGroups.filter((group) => group.title !== 'Kategori').map((group) => (
             <div key={group.title}>
               <h3 className="text-[0.625rem] font-extrabold uppercase tracking-[0.18em] text-muted-foreground mb-4">
                 {t(group.title)}
@@ -124,24 +123,6 @@ export function Footer() {
             </div>
           ))}
 
-          {/* Categories column */}
-          <div>
-            <h3 className="text-[0.625rem] font-extrabold uppercase tracking-[0.18em] text-muted-foreground mb-4">
-              {t('Topik')}
-            </h3>
-            <ul className="flex flex-wrap gap-2">
-              {categories.slice(0, 6).map((cat) => (
-                <li key={cat.slug}>
-                  <Link
-                    href={`/${cat.slug}`}
-                    className="inline-block rounded-full border border-border px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-brand hover:text-brand"
-                  >
-                    {t(cat.name)}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
         </div>
 
         {/* ── Legal bar ── */}
