@@ -28,23 +28,19 @@ export function Footer() {
         <div className="grid grid-cols-2 gap-10 py-16 md:grid-cols-4 lg:grid-cols-5">
           {/* Brand column */}
           <div className="col-span-2 lg:col-span-2">
-            <Link
-              href="/"
-              draggable={false}
-              className="group inline-flex cursor-pointer select-none items-center"
-            >
+            <div className="inline-flex select-none items-center">
               {/* Wordmark editorial gaya Kompas: teks murni, tanpa aset gambar,
                   dengan tagline kecil di bawahnya. Berlaku di mode terang &
                   gelap serta mengecil di layar sempit. */}
               <span className="flex flex-col items-start gap-1.5">
-                <span className="font-serif text-2xl font-black uppercase leading-none tracking-[-0.02em] text-foreground transition-colors duration-300 group-hover:text-brand sm:text-3xl">
+                <span className="font-serif text-2xl font-black uppercase leading-none tracking-[-0.02em] text-foreground sm:text-3xl">
                   KABARLOKA
                 </span>
-                <span className="text-[0.5rem] font-bold uppercase leading-none tracking-[0.24em] text-muted-foreground transition-colors duration-300 group-hover:text-brand sm:text-[0.5625rem]">
+                <span className="text-[0.5rem] font-bold uppercase leading-none tracking-[0.24em] text-muted-foreground sm:text-[0.5625rem]">
                   Tajam Mengawal Fakta
                 </span>
               </span>
-            </Link>
+            </div>
 
             <p className="mt-5 max-w-xs text-sm leading-relaxed text-muted-foreground">
               {t('KABARLOKA — portal berita Indonesia yang tajam mengawal fakta, dengan liputan mendalam dan terpercaya dari Sabang sampai Merauke.')}

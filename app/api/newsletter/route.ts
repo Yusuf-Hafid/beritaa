@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { sendEmail } from '@/lib/mailer';
+import { isMailerConfigured, maskEmail, sendEmail } from '@/lib/mailer';
 import {
   createAdminClient,
   isSupabaseAdminConfigured,
@@ -110,7 +110,7 @@ const EDITION_LABELS: Record<Edition, string> = {
 };
 
 async function sendWelcomeEmail(email: string, editions: Edition[]): Promise<void> {
-  if (!process.env.GMAIL_USER?.trim() || !process.env.GMAIL_APP_PASSWORD?.trim()) {
+  if (!isMailerConfigured()) {
     console.warn('[newsletter] GMAIL_USER/GMAIL_APP_PASSWORD belum dikonfigurasi; email sambutan dilewati.');
     return;
   }
@@ -135,9 +135,9 @@ async function sendWelcomeEmail(email: string, editions: Edition[]): Promise<voi
   });
 
   if (result.ok) {
-    console.log('[newsletter] Email sambutan terkirim ke', email);
+    console.log('[newsletter] Email sambutan terkirim ke', maskEmail(email));
   } else {
-    console.error('[newsletter] Gagal mengirim email sambutan:', result.error);
+    console.error('[newsletter] Gagal mengirim email sambutan ke', maskEmail(email), result.error);
   }
 }
 

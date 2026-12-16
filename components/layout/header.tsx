@@ -88,29 +88,17 @@ export function Header({
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 xl:gap-x-4">
           {/* ── Logo ── */}
           <div className="relative z-10 flex flex-shrink-0 flex-col items-start">
-          <Link
-            href="/"
-            draggable={false}
-            onClick={() => {
-              setActiveMega(null);
-              setMobileOpen(false);
-              setSearchOpen(false);
-              // A Link to the current route does not move the reader, so make the
-              // logo take them back to the top when they are already on the home page.
-              if (pathname === "/") window.scrollTo({ top: 0 });
-            }}
-            className="group flex cursor-pointer select-none flex-col items-start"
-          >
+          <div className="flex select-none flex-col items-start">
             {/* Wordmark editorial gaya Kompas: teks murni tanpa aset gambar,
                 dengan tagline kecil di bawahnya. Ukuran mengikuti mode terang/
                 gelap dan mengecil di layar sempit agar tidak terpotong. */}
-            <span className="select-none font-serif text-xl font-black uppercase leading-none tracking-[-0.02em] text-foreground transition-colors duration-300 group-hover:text-brand sm:text-2xl">
+            <span className="select-none font-serif text-xl font-black uppercase leading-none tracking-[-0.02em] text-foreground sm:text-2xl">
               KABARLOKA
             </span>
-            <span className="mt-1 select-none text-[0.4375rem] font-bold uppercase leading-none tracking-[0.24em] text-muted-foreground transition-colors duration-300 group-hover:text-brand sm:text-[0.5rem]">
+            <span className="mt-1 select-none text-[0.4375rem] font-bold uppercase leading-none tracking-[0.24em] text-muted-foreground sm:text-[0.5rem]">
               Tajam Mengawal Fakta
             </span>
-          </Link>
+          </div>
           </div>
 
           {/* ── Desktop Nav ── */}
