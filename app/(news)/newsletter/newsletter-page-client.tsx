@@ -1,15 +1,19 @@
 'use client';
 
 import {
+  AlertCircle,
+  CheckCircle2,
   Clock3,
   Inbox,
   Layers,
+  MailX,
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 import { NewsletterForm } from './newsletter-form';
+import { UnsubscribeForm } from './unsubscribe-form';
 import { useI18n } from '@/components/providers/language-provider';
 
 export type NewsletterEditionId = 'harian' | 'ekonomi' | 'mingguan';
@@ -21,7 +25,21 @@ export interface SubscriberCounts {
 
 interface NewsletterPageClientProps {
   counts: SubscriberCounts | null;
+  initialNotice?: { type: 'verify' | 'unsubscribe'; status: string } | null;
 }
+
+const NOTICE_MESSAGES: Record<string, { ok: boolean; text: string }> = {
+  'verify:success': { ok: true, text: 'Email terverifikasi. Langganan Anda sudah aktif.' },
+  'verify:expired': { ok: false, text: 'Tautan verifikasi sudah kedaluwarsa. Silakan daftar ulang.' },
+  'verify:invalid': { ok: false, text: 'Tautan verifikasi tidak valid.' },
+  'verify:error': { ok: false, text: 'Verifikasi gagal diproses. Coba lagi nanti.' },
+  'verify:unavailable': { ok: false, text: 'Layanan newsletter belum tersedia. Coba lagi nanti.' },
+  'unsubscribe:success': { ok: true, text: 'Langganan Anda telah dibatalkan.' },
+  'unsubscribe:expired': { ok: false, text: 'Tautan pembatalan sudah kedaluwarsa. Silakan minta tautan baru.' },
+  'unsubscribe:invalid': { ok: false, text: 'Tautan pembatalan tidak valid.' },
+  'unsubscribe:error': { ok: false, text: 'Pembatalan gagal diproses. Coba lagi nanti.' },
+  'unsubscribe:unavailable': { ok: false, text: 'Layanan newsletter belum tersedia. Coba lagi nanti.' },
+};
 
 const editions: {
   id: NewsletterEditionId;
@@ -64,8 +82,14 @@ function withCount(template: string, count: number, plus = false): string {
   return template.replace(COUNT_TOKEN, `${numberFormat.format(count)}${plus ? '+' : ''}`);
 }
 
-export function NewsletterPageClient({ counts }: NewsletterPageClientProps) {
+export function NewsletterPageClient({
+  counts,
+  initialNotice = null,
+}: NewsletterPageClientProps) {
   const { t } = useI18n();
+  const notice = initialNotice
+    ? NOTICE_MESSAGES[`${initialNotice.type}:${initialNotice.status}`]
+    : undefined;
 
   return (
     <>
@@ -95,10 +119,28 @@ export function NewsletterPageClient({ counts }: NewsletterPageClientProps) {
       </div>
 
       <Container className="py-14">
+        {notice && (
+          <div
+            role={notice.ok ? 'status' : 'alert'}
+            className={
+              notice.ok
+                ? 'mb-6 flex items-start gap-2 rounded-xl border border-brand/30 bg-brand/10 p-4 text-sm text-foreground'
+                : 'mb-6 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm text-foreground'
+            }
+          >
+            {notice.ok ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand" aria-hidden />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-hidden />
+            )}
+            <span>{t(notice.text)}</span>
+          </div>
+        )}
         <div className="grid gap-10 lg:grid-cols-3">
-          {/* Form */}
+          {/* Form + Unsubscribe */}
+          <div className="space-y-6 lg:col-span-2">
           <section
-            className="rounded-2xl border border-border bg-card p-6 shadow-card sm:p-8 lg:col-span-2"
+            className="rounded-2xl border border-border bg-card p-6 shadow-card sm:p-8"
             aria-labelledby="daftar-title"
           >
             <div className="flex items-center gap-2.5">
@@ -132,6 +174,33 @@ export function NewsletterPageClient({ counts }: NewsletterPageClientProps) {
               <NewsletterForm />
             </div>
           </section>
+
+          {/* Unsubscribe */}
+          <section
+            className="rounded-2xl border border-border bg-card p-6 shadow-card sm:p-8"
+            aria-labelledby="batal-title"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                <MailX className="h-5 w-5" aria-hidden />
+              </span>
+              <h2
+                id="batal-title"
+                className="font-serif text-h2 font-black tracking-tight text-foreground"
+              >
+                {t('Batalkan langganan')}
+              </h2>
+            </div>
+
+            <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+              {t('Masukkan alamat email yang terdaftar. Kami akan mengirim tautan konfirmasi ke email Anda sebelum langganan dibatalkan.')}
+            </p>
+
+            <div className="mt-6">
+              <UnsubscribeForm />
+            </div>
+          </section>
+          </div>
 
           {/* Editions */}
           <aside aria-labelledby="edisi-title">

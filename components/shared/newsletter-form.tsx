@@ -8,9 +8,11 @@ import { useI18n } from '@/components/providers/language-provider';
 const ERROR_MESSAGES: Record<string, string> = {
   invalid_request: 'Terjadi kesalahan. Coba lagi.',
   invalid_email: 'Alamat email tidak valid.',
+  disposable_email: 'Gunakan alamat email aktif, bukan email sementara.',
+  email_failed: 'Email verifikasi gagal dikirim. Coba lagi nanti.',
+  unavailable: 'Layanan newsletter belum tersedia. Coba lagi nanti.',
   no_editions: 'Pilih minimal satu edisi.',
   rate_limited: 'Terlalu banyak permintaan. Coba lagi nanti.',
-  unavailable: 'Layanan newsletter belum tersedia. Coba lagi nanti.',
   server_error: 'Terjadi kesalahan. Coba lagi.',
 };
 
@@ -21,8 +23,10 @@ export function NewsletterForm() {
   const [message, setMessage] = useState('');
 
   const validateEmail = (value: string): boolean => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(value) && value.length <= 254;
+    const normalized = value.trim().toLowerCase();
+    const emailRegex =
+      /^(?=.{6,254}$)[^s@]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?.)+[a-z]{2,24}$/;
+    return emailRegex.test(normalized);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -42,7 +46,7 @@ export function NewsletterForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email,
+          email: email.trim().toLowerCase(),
           editions: ['harian'],
           source: 'footer',
         }),
@@ -72,7 +76,9 @@ export function NewsletterForm() {
       }
 
       setStatus('success');
-      setMessage(t('Terima kasih! Anda telah berlangganan newsletter KABARLOKA.'));
+      setMessage(
+        t('Cek email Anda untuk membuka tautan verifikasi dan mengaktifkan langganan.')
+      );
       setEmail('');
     } catch {
       setStatus('error');

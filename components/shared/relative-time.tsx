@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { formatWaktuRelatif } from '@/lib/format';
 
 interface RelativeTimeProps {
-  date: string | Date;
+  date?: string | Date | null;
   lang?: string;
   className?: string;
 }
@@ -62,7 +62,7 @@ export function RelativeTime({ date, lang = 'id', className }: RelativeTimeProps
 
   return (
     <span suppressHydrationWarning className={className}>
-      {formatWaktuRelatif(date, lang)}
+      {date ? formatWaktuRelatif(date, lang) : ''}
     </span>
   );
 }

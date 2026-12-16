@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { CategoryBadge } from '@/components/ui/category-badge';
+import { RelativeTime } from '@/components/shared/relative-time';
 import { useI18n } from '@/components/providers/language-provider';
 import type { Article } from '@/lib/types';
 import { MediaThumbnail } from './media-thumbnail';
@@ -15,6 +16,7 @@ interface ArticleCardProps {
   variant?: 'lead' | 'default' | 'compact' | 'horizontal' | 'featured';
   className?: string;
   priority?: boolean;
+  loading?: 'eager' | 'lazy';
   headingLevel?: 'h1' | 'h2';
   rank?: number;
 }
@@ -24,6 +26,7 @@ export function ArticleCard({
   variant = 'default',
   className,
   priority = false,
+  loading,
   headingLevel = 'h2',
   rank,
 }: ArticleCardProps) {
@@ -33,31 +36,32 @@ export function ArticleCard({
         <LeadCard
           article={article}
           priority={priority}
+          loading={loading}
           headingLevel={headingLevel}
           className={className}
         />
       );
     case 'compact':
-      return <CompactCard article={article} rank={rank} className={className} />;
+      return <CompactCard article={article} rank={rank} loading={loading} className={className} />;
     case 'horizontal':
-      return <HorizontalCard article={article} className={className} />;
+      return <HorizontalCard article={article} loading={loading} className={className} />;
     case 'featured':
-      return <FeaturedCard article={article} priority={priority} className={className} />;
+      return <FeaturedCard article={article} priority={priority} loading={loading} className={className} />;
     default:
-      return <DefaultCard article={article} priority={priority} className={className} />;
+      return <DefaultCard article={article} priority={priority} loading={loading} className={className} />;
   }
 }
 
 function MetaInfo({
   article,
-  showReadTime = false,
+  showPublishedTime = false,
   light = false,
 }: {
   article: Article;
-  showReadTime?: boolean;
+  showPublishedTime?: boolean;
   light?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
 
   return (
     <div
@@ -74,12 +78,12 @@ function MetaInfo({
           </span>
         </>
       )}
-      {showReadTime && (
+      {showPublishedTime && article.publishedAt && !Number.isNaN(new Date(article.publishedAt).getTime()) && (
         <>
           <span aria-hidden className={light ? 'text-white/60' : 'text-border'}>
             ·
           </span>
-          <span>{article.readTime} {t('mnt baca')}</span>
+          <RelativeTime date={article.publishedAt} lang={lang} />
         </>
       )}
     </div>
@@ -104,10 +108,12 @@ function BreakingBadge() {
 function DefaultCard({
   article,
   priority,
+  loading,
   className,
 }: {
   article: Article;
   priority: boolean;
+  loading?: 'eager' | 'lazy';
   className?: string;
 }) {
   return (
@@ -125,6 +131,7 @@ function DefaultCard({
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
             className="object-cover transition-transform duration-500 ease-editorial group-hover:scale-105"
             priority={priority}
+            loading={loading}
           />
           {article.isBreaking && <BreakingBadge />}
           <div
@@ -133,21 +140,21 @@ function DefaultCard({
           />
         </div>
 
-        <div className="mt-3.5 flex flex-1 flex-col">
+        <div className="mt-3 flex flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-2">
             <CategoryBadge slug={article.category} asLink={false} />
           </div>
 
-          <h3 className="mt-2 line-clamp-3 font-serif text-lg font-bold leading-snug text-foreground transition-colors group-hover:text-brand">
+          <h3 className="mt-1.5 line-clamp-3 font-sans text-lg font-bold leading-snug tracking-tight text-foreground transition-colors group-hover:text-brand break-words">
             {article.title}
           </h3>
 
-          <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-muted-foreground flex-1">
+          <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground flex-1">
             {article.excerpt}
           </p>
 
-          <div className="mt-auto pt-3 border-t border-border/60">
-            <MetaInfo article={article} />
+          <div className="mt-auto pt-2.5 border-t border-border/60">
+            <MetaInfo article={article} showPublishedTime />
           </div>
         </div>
       </Link>
@@ -159,11 +166,13 @@ function DefaultCard({
 function LeadCard({
   article,
   priority,
+  loading,
   headingLevel,
   className,
 }: {
   article: Article;
   priority: boolean;
+  loading?: 'eager' | 'lazy';
   headingLevel: 'h1' | 'h2';
   className?: string;
 }) {
@@ -179,13 +188,14 @@ function LeadCard({
       )}
     >
       <Link href={`/artikel/${article.slug}`} className="block">
-        <div className="card-media relative aspect-[16/10] overflow-hidden bg-neutral-900 sm:aspect-[16/9]">
+        <div className="card-media relative aspect-[16/10] overflow-hidden bg-neutral-900 sm:aspect-[16/9] md:min-h-[385px]">
           <MediaThumbnail
             src={article.thumbnailUrl}
             alt={article.thumbnailAlt}
             sizes="(max-width: 768px) 100vw, 66vw"
             className="object-cover transition-transform duration-700 ease-editorial group-hover:scale-105"
             priority={priority}
+            loading={loading}
           />
 
           {/* Full overlay with solid contrast fallback for white text */}
@@ -200,17 +210,16 @@ function LeadCard({
               <CategoryBadge
                 slug={article.category}
                 asLink={false}
-                className="text-rise"
               />
             </div>
-            <Heading className="mt-2 line-clamp-4 font-serif text-display font-black leading-[1.04] tracking-tight text-white text-balance transition-colors group-hover:text-brand-light">
+            <Heading className="mt-1.5 line-clamp-4 font-sans text-display font-extrabold leading-[1.04] tracking-tight text-white text-balance transition-colors group-hover:text-brand-light break-words">
               {article.title}
             </Heading>
-            <p className="mt-2 line-clamp-2 max-w-2xl text-base leading-relaxed text-white">
+            <p className="mt-1.5 line-clamp-2 max-w-2xl text-base leading-relaxed text-white">
               {article.excerpt}
             </p>
-            <div className="mt-3">
-              <MetaInfo article={article} showReadTime light />
+            <div className="mt-2.5">
+              <MetaInfo article={article} showPublishedTime light />
             </div>
           </div>
         </div>
@@ -220,14 +229,14 @@ function LeadCard({
           <div className="flex flex-wrap items-center gap-2">
             <CategoryBadge slug={article.category} asLink={false} />
           </div>
-          <MobileHeading className="mt-2 line-clamp-4 font-serif text-display-sm font-black leading-tight text-foreground transition-colors group-hover:text-brand">
+          <MobileHeading className="mt-1.5 line-clamp-4 font-sans text-display-sm font-extrabold leading-tight tracking-tight text-foreground transition-colors group-hover:text-brand break-words">
             {article.title}
           </MobileHeading>
-          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
             {article.excerpt}
           </p>
-          <div className="mt-3">
-            <MetaInfo article={article} showReadTime />
+          <div className="mt-2.5">
+            <MetaInfo article={article} showPublishedTime />
           </div>
         </div>
       </Link>
@@ -239,10 +248,12 @@ function LeadCard({
 function CompactCard({
   article,
   rank,
+  loading,
   className,
 }: {
   article: Article;
   rank?: number;
+  loading?: 'eager' | 'lazy';
   className?: string;
 }) {
   const { lang } = useI18n();
@@ -258,7 +269,7 @@ function CompactCard({
       >
         {rank && (
           <span
-            className="font-serif text-2xl font-black leading-none text-muted-foreground/50 transition-colors group-hover:text-brand"
+            className="font-sans text-2xl font-extrabold leading-none text-muted-foreground/50 transition-colors group-hover:text-brand"
             aria-hidden
           >
             {String(rank).padStart(2, '0')}
@@ -272,10 +283,11 @@ function CompactCard({
             alt=""
             sizes="84px"
             className="object-cover transition-transform duration-500 ease-editorial group-hover:scale-105"
+            loading={loading}
           />
         </div>
         <div className="min-w-0">
-          <h4 className="line-clamp-3 font-serif text-[0.9375rem] font-bold leading-snug text-foreground transition-colors group-hover:text-brand">
+          <h4 className="line-clamp-3 font-sans text-[0.9375rem] font-bold leading-snug tracking-tight text-foreground transition-colors group-hover:text-brand break-words">
             {article.title}
           </h4>
         </div>
@@ -287,9 +299,11 @@ function CompactCard({
 /* ── Horizontal card ── */
 function HorizontalCard({
   article,
+  loading,
   className,
 }: {
   article: Article;
+  loading?: 'eager' | 'lazy';
   className?: string;
 }) {
   return (
@@ -306,6 +320,7 @@ function HorizontalCard({
             alt={article.thumbnailAlt}
             sizes="(max-width: 640px) 100vw, 360px"
             className="object-cover transition-transform duration-500 ease-editorial group-hover:scale-105"
+            loading={loading}
           />
           {article.isBreaking && <BreakingBadge />}
         </div>
@@ -315,7 +330,7 @@ function HorizontalCard({
             <CategoryBadge slug={article.category} asLink={false} />
           </div>
 
-          <h3 className="mt-2 line-clamp-3 font-serif text-xl font-bold leading-snug text-foreground transition-colors group-hover:text-brand sm:text-2xl">
+          <h3 className="mt-1.5 line-clamp-3 font-sans text-lg font-bold leading-snug tracking-tight text-foreground transition-colors group-hover:text-brand sm:text-xl break-words">
             {article.title}
           </h3>
 
@@ -323,8 +338,8 @@ function HorizontalCard({
             {article.excerpt}
           </p>
 
-          <div className="mt-auto pt-4 border-t border-border/60">
-            <MetaInfo article={article} showReadTime />
+          <div className="mt-auto pt-3 border-t border-border/60">
+            <MetaInfo article={article} showPublishedTime />
           </div>
         </div>
       </Link>
@@ -336,10 +351,12 @@ function HorizontalCard({
 function FeaturedCard({
   article,
   priority,
+  loading,
   className,
 }: {
   article: Article;
   priority: boolean;
+  loading?: 'eager' | 'lazy';
   className?: string;
 }) {
   const { lang } = useI18n();
@@ -359,6 +376,7 @@ function FeaturedCard({
             sizes="(max-width: 640px) 50vw, 300px"
             className="object-cover transition-transform duration-700 ease-editorial group-hover:scale-105"
             priority={priority}
+            loading={loading}
           />
           <div
             className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-transparent pointer-events-none"
@@ -368,7 +386,7 @@ function FeaturedCard({
         </div>
         <div className="absolute bottom-0 left-0 right-0 p-4 z-10">
           <CategoryBadge slug={article.category} asLink={false} />
-          <h3 className="mt-2 font-serif text-lg font-bold leading-snug text-white line-clamp-3 transition-colors group-hover:text-brand-light">
+          <h3 className="mt-2 font-sans text-lg font-bold leading-snug tracking-tight text-white line-clamp-3 transition-colors group-hover:text-brand-light break-words">
             {article.title}
           </h3>
         </div>

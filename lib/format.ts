@@ -36,8 +36,13 @@ export function formatJam(date: string | Date, lang = 'id'): string {
   return lang === 'id' ? `${time} WIB` : time;
 }
 
-export function formatWaktuRelatif(date: string | Date, lang = 'id'): string {
+export function formatWaktuRelatif(
+  date: string | Date | null | undefined,
+  lang = 'id',
+): string {
+  if (!date) return '';
   const value = toDate(date);
+  if (Number.isNaN(value.getTime())) return '';
   const diffMin = Math.floor((Date.now() - value.getTime()) / 60000);
   const diffJam = Math.floor(diffMin / 60);
   const diffHari = Math.floor(diffJam / 24);

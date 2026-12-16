@@ -18,6 +18,7 @@ interface MediaThumbnailProps {
   alt: string;
   sizes: string;
   priority?: boolean;
+  loading?: 'eager' | 'lazy';
   className?: string;
 }
 
@@ -53,6 +54,7 @@ export function MediaThumbnail({
   alt,
   sizes,
   priority = false,
+  loading,
   className,
 }: MediaThumbnailProps) {
   // Satu retry terkontrol untuk reset koneksi sesaat. Setelah itu fallback,
@@ -135,7 +137,8 @@ export function MediaThumbnail({
       fill
       sizes={sizes}
       priority={priority}
-      fetchPriority={priority ? 'high' : undefined}
+      loading={priority ? 'eager' : (loading ?? 'lazy')}
+      fetchPriority={priority ? 'high' : loading === 'eager' ? 'high' : undefined}
       referrerPolicy="no-referrer"
       onError={handleImageError}
       className={className}

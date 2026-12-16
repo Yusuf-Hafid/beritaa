@@ -72,7 +72,31 @@ async function getSubscriberCounts(): Promise<SubscriberCounts | null> {
   return { total: total.count ?? 0, editions };
 }
 
-export default async function NewsletterPage() {
+interface NewsletterPageProps {
+  searchParams?: Promise<{
+    verify?: string | string[];
+    unsubscribe?: string | string[];
+  }>;
+}
+
+function firstParam(value: string | string[] | undefined): string | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
+export default async function NewsletterPage({ searchParams }: NewsletterPageProps) {
   const counts = await getSubscriberCounts();
-  return <NewsletterPageClient counts={counts} />;
+  const params = searchParams ? await searchParams : {};
+  const verifyStatus = firstParam(params.verify);
+  const unsubscribeStatus = firstParam(params.unsubscribe);
+
+  const initialNotice = verifyStatus
+    ? { type: 'verify' as const, status: verifyStatus.slice(0, 32) }
+    : unsubscribeStatus
+      ? { type: 'unsubscribe' as const, status: unsubscribeStatus.slice(0, 32) }
+      : null;
+
+  return (
+    <NewsletterPageClient counts={counts} initialNotice={initialNotice} />
+  );
 }

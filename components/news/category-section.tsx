@@ -11,12 +11,14 @@ import type { CategorySlug } from '@/lib/types';
 interface CategorySectionProps {
   categorySlug: CategorySlug;
   index?: number;
+  eagerImages?: boolean;
   className?: string;
 }
 
 export async function CategorySection({
   categorySlug,
   index = 0,
+  eagerImages = false,
   className,
 }: CategorySectionProps) {
   const { lang, t } = await getServerI18n();
@@ -32,7 +34,7 @@ export async function CategorySection({
   const titleId = `category-${category.slug}-title`;
 
   return (
-    <section className={cn('py-12', className)} aria-labelledby={titleId}>
+    <section className={cn('py-8 sm:py-10', className)} aria-labelledby={titleId}>
       {/* ── Section header ── */}
       <div className="section-divider pb-4">
         <div className="flex items-end justify-between gap-4 pt-4">
@@ -45,7 +47,7 @@ export async function CategorySection({
             >
               <CategoryIcon
                 slug={category.slug}
-                className="h-4.5 w-4.5"
+                className="h-4 w-4"
                 style={{ color: category.color }}
               />
             </span>
@@ -55,7 +57,7 @@ export async function CategorySection({
               </p>
               <h2
                 id={titleId}
-                className="mt-0.5 font-serif text-h2 font-black tracking-tight text-foreground"
+                className="mt-0.5 font-sans text-h2 font-extrabold tracking-tight text-foreground"
               >
                 {t(category.name)}
               </h2>
@@ -64,7 +66,7 @@ export async function CategorySection({
 
           <Link
             href={`/${category.slug}`}
-            className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-4 py-2 text-[0.625rem] font-extrabold uppercase tracking-[0.14em] text-foreground transition-all hover:border-brand hover:text-brand hover:bg-muted/40"
+            className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-[0.625rem] font-bold uppercase tracking-[0.12em] text-foreground transition-all hover:border-brand hover:text-brand hover:bg-muted/40"
           >
             {t('Lihat semua')}
             <ArrowUpRight
@@ -76,10 +78,10 @@ export async function CategorySection({
       </div>
 
       {/* ── Article grid ── */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+      <div className="mt-5 grid gap-5 lg:grid-cols-3">
         {/* Lead horizontal card */}
         <div className="lg:col-span-2">
-          <ArticleCard article={lead} variant="horizontal" />
+          <ArticleCard article={lead} variant="horizontal" loading={eagerImages ? 'eager' : 'lazy'} />
         </div>
 
         {/* Side compact list */}
@@ -91,7 +93,7 @@ export async function CategorySection({
             <div className="divide-y divide-border/60">
               {sideArticles.map((article) => (
                 <div key={article.id} className="py-2.5 first:pt-0 last:pb-0">
-                  <ArticleCard article={article} variant="compact" />
+                  <ArticleCard article={article} variant="compact" loading={eagerImages ? 'eager' : 'lazy'} />
                 </div>
               ))}
             </div>

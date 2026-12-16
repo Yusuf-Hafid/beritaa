@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CategoryBadge } from '@/components/ui/category-badge';
+import { RelativeTime } from '@/components/shared/relative-time';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/components/providers/language-provider';
 
@@ -29,7 +30,7 @@ interface EconomySliderProps {
 }
 
 export function EconomySlider({ slides, className }: EconomySliderProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [activeIndex, setActiveIndex] = useState(0);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [autoplayPaused, setAutoplayPaused] = useState(false);
@@ -172,7 +173,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
             </p>
             <h2
               id="breaking-ekonomi-title"
-              className="mt-2 font-serif text-h2 font-black tracking-tight text-white"
+              className="mt-2 font-sans text-h2 font-extrabold tracking-tight text-white"
             >
               Breaking Ekonomi
             </h2>
@@ -268,6 +269,8 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
                         sizes="(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px"
                         className="object-cover transition-transform duration-700 ease-editorial group-hover/slide:scale-[1.03]"
                         priority={index === 0}
+                        loading="eager"
+                        fetchPriority={index === 0 ? 'high' : undefined}
                         referrerPolicy="no-referrer"
                         onError={() =>
                           setFailedImages((previous) => ({
@@ -287,7 +290,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
                           <CategoryBadge slug={slide.category} asLink={false} />
                         </div>
 
-                        <h3 className="slider__title mt-3 line-clamp-3 font-serif text-3xl font-black leading-[1.05] text-white text-balance sm:text-4xl lg:text-5xl group-hover/slide:text-brand-light transition-colors">
+                        <h3 className="slider__title mt-3 line-clamp-3 font-sans text-3xl font-extrabold leading-[1.05] tracking-tight text-white text-balance sm:text-4xl lg:text-5xl group-hover/slide:text-brand-light transition-colors">
                           {slide.title}
                         </h3>
 
@@ -296,9 +299,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
                         </p>
 
                         <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-kicker font-extrabold uppercase text-white/75">
-                          <span>
-                            {slide.readTime} {t('mnt baca')}
-                          </span>
+                          <RelativeTime date={slide.publishedAt} lang={lang} />
                           <span className="ml-auto hidden items-center gap-1.5 text-white transition-colors group-hover/slide:text-brand-light sm:inline-flex">
                             {t('Baca selengkapnya')}
                             <ArrowRight

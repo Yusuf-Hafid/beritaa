@@ -99,9 +99,20 @@ async function fetchStock(
     const history: HistoryPoint[] = [];
     const seenDates = new Set<string>();
 
-    for (const candle of chart.quotes) {
-      const close = toNumber(candle.close);
-      if (close === null) continue;
+    // Candle terakhir yang belum selesai (close null) tetap dipetakan ke
+    // harga terakhir dari quote agar titik akhir grafik selaras dengan
+    // harga yang ditampilkan di kartu detail saham.
+    const lastIndex = chart.quotes.length - 1;
+    for (let i = 0; i < chart.quotes.length; i++) {
+      const candle = chart.quotes[i];
+      let close = toNumber(candle.close);
+      if (close === null) {
+        if (i === lastIndex && price !== null) {
+          close = price;
+        } else {
+          continue;
+        }
+      }
 
       const time = formatDate(new Date(candle.date));
       if (seenDates.has(time)) continue;
@@ -109,6 +120,11 @@ async function fetchStock(
       seenDates.add(time);
       history.push({ time, value: close });
     }
+
+    // Pastikan urutan waktu naik (hindari sorting terbalik).
+    history.sort((a, b) =>
+      a.time < b.time ? -1 : a.time > b.time ? 1 : 0,
+    );
 
     return {
       symbol,

@@ -85,7 +85,7 @@ export function Header({
       />
 
       <Container>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 xl:gap-x-4">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5 sm:py-3 xl:gap-x-4">
           {/* ── Logo ── */}
           <div className="relative z-10 flex flex-shrink-0 flex-col items-start">
           <div className="flex select-none flex-col items-start">
@@ -130,7 +130,7 @@ export function Header({
                   aria-expanded={activeMega === item.href}
                   aria-controls={`mega-${item.href.replace('/', '')}`}
                   className={cn(
-                    'relative flex min-h-11 w-full cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md px-1 py-2 text-center text-[0.5625rem] font-extrabold uppercase leading-tight tracking-[0.02em] text-muted-foreground transition-colors hover:text-brand xl:gap-1.5 xl:px-2 xl:text-[0.625rem] xl:tracking-[0.05em]',
+                    'relative flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md px-1 py-2 text-center text-[0.5625rem] font-extrabold uppercase leading-tight tracking-[0.02em] text-muted-foreground transition-colors hover:text-brand xl:gap-1.5 xl:px-2 xl:text-[0.625rem] xl:tracking-[0.05em]',
                     activeMega === item.href && 'text-brand'
                   )}
                 >
@@ -195,7 +195,7 @@ export function Header({
               }
               aria-expanded={searchOpen}
               onClick={() => setSearchOpen((v) => !v)}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand sm:hidden"
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand sm:hidden"
             >
               <Search size={18} />
             </button>
@@ -225,7 +225,7 @@ export function Header({
             {/* Subscribe CTA */}
             <Link
               href="/newsletter"
-              className="hidden cursor-pointer whitespace-nowrap items-center gap-1.5 rounded-full bg-brand dark:bg-brand-dark px-4 py-2 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-all duration-200 hover:bg-brand-dark dark:hover:bg-brand-dark/90 hover:shadow-glow-brand lg:inline-flex"
+              className="hidden cursor-pointer whitespace-nowrap items-center gap-1.5 rounded-full border border-brand/30 bg-brand/5 px-4 py-2 text-[0.625rem] font-bold uppercase tracking-[0.12em] text-brand transition-all duration-200 hover:bg-brand hover:text-white hover:shadow-glow-brand lg:inline-flex"
             >
               {t('NEWSLETTER')}
             </Link>
@@ -236,7 +236,7 @@ export function Header({
               aria-label={mobileOpen ? 'Tutup menu' : 'Buka menu'}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((v) => !v)}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand lg:hidden"
+              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand lg:hidden"
             >
               {mobileOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
@@ -268,13 +268,13 @@ export function Header({
         <div className="glass border-t border-border lg:hidden animate-slide-up">
           <Container>
             <nav aria-label={t('Navigasi mobile')} className="py-4">
-              <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {mainNav.map((item) => (
                   <li key={item.href}>
                     <Link
                       href={item.href}
                       onClick={() => setMobileOpen(false)}
-                      className="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-muted-foreground transition-colors hover:bg-muted hover:text-brand"
+                      className="flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground transition-colors hover:bg-muted hover:text-brand"
                     >
                       <CategoryIcon slug={item.href.slice(1)} className="h-3.5 w-3.5" />
                       {t(item.label)}
@@ -286,7 +286,7 @@ export function Header({
                 <Link
                   href="/newsletter"
                   onClick={() => setMobileOpen(false)}
-                  className="block w-full cursor-pointer rounded-full bg-brand dark:bg-brand-dark py-2.5 text-center text-[0.6875rem] font-extrabold uppercase tracking-[0.1em] text-white transition-colors hover:bg-brand-dark dark:hover:bg-brand-dark/90"
+                  className="block w-full cursor-pointer rounded-xl border border-brand/30 bg-brand/5 py-3 text-center text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-brand transition-colors hover:bg-brand hover:text-white"
                 >
                   {t('NEWSLETTER')}
                 </Link>
@@ -301,14 +301,14 @@ export function Header({
         <div className="border-t border-border/60 lg:hidden">
           <Container>
             <ul
-              className="scrollbar-hide flex items-center gap-0.5 overflow-x-auto py-1"
+              className="scrollbar-hide flex items-center gap-1 overflow-x-auto py-1.5"
               aria-label={t('Navigasi kategori')}
             >
               {mainNav.map((item) => (
                 <li key={item.href} className="flex-shrink-0">
                   <Link
                     href={item.href}
-                    className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 py-1.5 text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-muted-foreground transition-colors hover:text-brand"
+                    className="flex min-h-[44px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-brand"
                   >
                     <CategoryIcon slug={item.href.slice(1)} className="h-3 w-3" />
                     {t(item.label)}

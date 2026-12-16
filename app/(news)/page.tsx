@@ -121,7 +121,7 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       {/* ── Hero ── */}
-      <section className="pb-4 pt-8 sm:pt-10">
+      <section className="pb-3 pt-6 sm:pt-8">
         <Container>
           {/* Tanpa Reveal: hero adalah elemen LCP, jadi harus terlihat sejak paint pertama. */}
           <HeroStory
@@ -133,16 +133,14 @@ export default async function HomePage() {
       </section>
 
       {/* ── Economy Slider ── */}
-      <div className="py-12 bg-muted/30 border-y border-border/40">
+      <div className="py-8 sm:py-10 bg-muted/30 border-y border-border/40">
         <Container>
-          <Reveal>
-            <EconomySlider slides={economySlides} />
-          </Reveal>
+          <EconomySlider slides={economySlides} />
         </Container>
       </div>
 
       {/* ── Market dashboard ── */}
-      <div className="border-b border-border/40 py-12">
+      <div className="border-b border-border/40 py-8 sm:py-10">
         <Container>
           <Reveal>
             <MarketDashboard />
@@ -151,16 +149,14 @@ export default async function HomePage() {
       </div>
 
       {/* ── Main content + sidebar ── */}
-      <Container className="py-14 sm:py-16">
+      <Container className="py-10 sm:py-12">
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-10">
           {/* Main categories */}
           <div className="lg:col-span-8">
             <div className="divide-y divide-border">
               {homeCategories.map((slug, index) => (
                 <Suspense key={slug} fallback={<CategorySectionSkeleton />}>
-                  <Reveal delay={index * 60}>
-                    <CategorySection categorySlug={slug} index={index} />
-                  </Reveal>
+                  <CategorySection categorySlug={slug} index={index} eagerImages />
                 </Suspense>
               ))}
             </div>
@@ -170,9 +166,7 @@ export default async function HomePage() {
           <div className="lg:col-span-4">
             <div className="sticky top-24">
               <Suspense fallback={<SidebarSkeleton />}>
-                <Reveal delay={120}>
-                  <Sidebar />
-                </Reveal>
+                <Sidebar />
               </Suspense>
             </div>
           </div>

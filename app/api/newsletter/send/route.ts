@@ -7,6 +7,10 @@ import {
   isSupabaseAdminConfigured,
 } from '@/utils/supabase/server';
 import { maskEmail, sendEmail } from '@/lib/mailer';
+import {
+  createNewsletterToken,
+  UNSUBSCRIBE_LINK_TTL_MS,
+} from '@/lib/newsletter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -303,6 +307,7 @@ function buildArticleHtml(article: Article): string {
 function buildDigestHtml(
   articles: Article[],
   heading: string = 'Ringkasan Berita Hari Ini',
+  unsubscribeUrl?: string,
 ): string {
   const issueDate = ISSUE_DATE_FORMAT.format(new Date());
   const list =
@@ -379,6 +384,11 @@ function buildDigestHtml(
     '<p class="email-footer-text" style="margin:0;color:#6b7280;font-size:12px;line-height:1.5;">' +
     'Anda menerima email ini karena berlangganan newsletter KABARLOKA. ' +
     'Kami tidak membagikan alamat email Anda ke pihak ketiga.' +
+    (unsubscribeUrl
+      ? '<br /><a class="email-link" href="' +
+        escapeHtml(unsubscribeUrl) +
+        '" style="color:#c0392b;text-decoration:underline;">Batalkan langganan</a>'
+      : '') +
     '</p>' +
     '</td></tr>' +
     '</table>' +
@@ -390,6 +400,7 @@ function buildDigestHtml(
 function buildDigestText(
   articles: Article[],
   heading: string = 'Ringkasan Berita Hari Ini',
+  unsubscribeUrl?: string,
 ): string {
   const lines: string[] = [
     'KABARLOKA',
@@ -419,6 +430,9 @@ function buildDigestText(
   lines.push(
     'Anda menerima email ini karena berlangganan newsletter KABARLOKA. Kami tidak membagikan alamat email Anda ke pihak ketiga.',
   );
+  if (unsubscribeUrl) {
+    lines.push(`Batalkan langganan: ${unsubscribeUrl}`);
+  }
   return lines.join('\n');
 }
 
@@ -572,8 +586,16 @@ async function handle(request: Request) {
         continue;
       }
 
-      const html = buildDigestHtml(articles, meta.heading);
-      const text = buildDigestText(articles, meta.heading);
+      const unsubscribeToken = createNewsletterToken({
+        purpose: 'unsubscribe',
+        email,
+        ttlMs: UNSUBSCRIBE_LINK_TTL_MS,
+      });
+      const unsubscribeUrl = unsubscribeToken
+        ? `${SITE_URL}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`
+        : undefined;
+      const html = buildDigestHtml(articles, meta.heading, unsubscribeUrl);
+      const text = buildDigestText(articles, meta.heading, unsubscribeUrl);
       const result = await sendEmail({
         to: email,
         subject: meta.subject,

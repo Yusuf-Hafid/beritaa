@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { Clock } from 'lucide-react';
 import { ArticleCard } from '@/components/news/article-card';
 import { CategoryBadge } from '@/components/ui/category-badge';
+import { RelativeTime } from '@/components/shared/relative-time';
 import { cn } from '@/lib/utils';
 import type { Article } from '@/lib/types';
 import { useI18n } from '@/components/providers/language-provider';
@@ -24,28 +26,27 @@ export function HeroStory({
 
   return (
     <section
-      className={cn('space-y-8', className)}
+      className={cn('space-y-6', className)}
       aria-label={t('Berita utama')}
     >
       {/* ── Hero grid: Lead (large) + Sub-stories (sidebar) ── */}
-      <div className="grid gap-6 lg:grid-cols-12 lg:gap-8">
+      <div className="grid gap-5 lg:grid-cols-12 lg:gap-6">
         {/* Lead story - full overlay card */}
         <div className="lg:col-span-7">
-          <ArticleCard article={lead} variant="lead" priority headingLevel="h1" />
+          <ArticleCard article={lead} variant="lead" priority loading="eager" headingLevel="h1" />
         </div>
 
         {/* Latest stories list */}
         <div className="lg:col-span-5">
-          <div className="h-full rounded-2xl border border-border bg-card shadow-card p-5 sm:p-6 flex flex-col">
+          <div className="h-full rounded-2xl border border-border bg-card shadow-card p-4 sm:p-5 flex flex-col">
             {/* Section head */}
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div className="flex items-center gap-2.5">
-                <span
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-brand"
+                <Clock
+                  className="h-4 w-4 shrink-0 text-brand"
+                  strokeWidth={1.75}
                   aria-hidden
-                >
-                  <span className="text-[0.5rem] font-black text-white">▶</span>
-                </span>
+                />
                 <p className="eyebrow text-brand">{t('Terbaru')}</p>
               </div>
               <span className="text-kicker font-extrabold uppercase text-muted-foreground">
@@ -54,7 +55,7 @@ export function HeroStory({
             </div>
 
             {/* Stories list */}
-            <div className="mt-4 flex flex-col gap-0 flex-1 divide-y divide-border/60">
+            <div className="mt-3 flex flex-col gap-0 flex-1 divide-y divide-border/60">
               {subStories.map((article, index) => (
                 <article
                   key={article.id}
@@ -66,17 +67,22 @@ export function HeroStory({
                   >
                     {/* Number */}
                     <span
-                      className="font-serif text-3xl font-black leading-none text-muted-foreground/80 transition-colors group-hover:text-brand flex-shrink-0"
+                      className="font-sans text-3xl font-extrabold leading-none text-muted-foreground/80 transition-colors group-hover:text-brand flex-shrink-0"
                       aria-hidden
                     >
                       0{index + 1}
                     </span>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-start gap-2">
                         <CategoryBadge slug={article.category} asLink={false} />
+                        <RelativeTime
+                          date={article.publishedAt}
+                          lang={lang}
+                          className="text-[0.625rem] font-bold uppercase tracking-[0.12em] text-muted-foreground"
+                        />
                       </div>
-                      <h2 className="mt-1.5 line-clamp-3 font-serif text-base font-bold leading-snug text-foreground transition-colors group-hover:text-brand">
+                      <h2 className="mt-1.5 line-clamp-3 font-sans text-base font-bold leading-snug tracking-tight text-foreground transition-colors group-hover:text-brand break-words">
                         {article.title}
                       </h2>
                     </div>
@@ -108,10 +114,10 @@ export function HeroStory({
           >
             <Link
               href={`/artikel/${article.slug}`}
-              className="block p-5 sm:p-6 h-full hover:bg-muted/40 transition-colors"
+              className="block p-4 sm:p-5 h-full hover:bg-muted/40 transition-colors"
             >
               <span className="eyebrow text-brand">0{index + 1}</span>
-              <h2 className="mt-2 line-clamp-3 font-serif text-lg font-bold leading-snug text-foreground transition-colors group-hover:text-brand">
+              <h2 className="mt-2 line-clamp-3 font-sans text-lg font-bold leading-snug tracking-tight text-foreground transition-colors group-hover:text-brand break-words">
                 {article.title}
               </h2>
               <p className="mt-2 line-clamp-2 text-sm text-muted-foreground leading-relaxed">

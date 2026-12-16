@@ -17,8 +17,29 @@ export interface HistoryPoint {
   value: number;
 }
 
-const UP_COLOR = '#16a34a';
-const DOWN_COLOR = '#dc2626';
+export type ChartTrend = 'up' | 'down' | 'flat';
+
+const TREND_COLORS: Record<ChartTrend, string> = {
+  up: '#16a34a',
+  down: '#dc2626',
+  flat: '#64748b',
+};
+
+/** Label sumbu dan nilai terakhir mengikuti format mata uang saham. */
+function priceFormatter(currency: 'IDR' | 'USD'): (price: number) => string {
+  if (currency === 'IDR') {
+    const formatter = new Intl.NumberFormat('id-ID', {
+      maximumFractionDigits: 0,
+    });
+    return (price) => `Rp${formatter.format(price)}`;
+  }
+
+  const formatter = new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return (price) => `$${formatter.format(price)}`;
+}
 
 /** Baca token warna Tailwind (triplet HSL) dari :root. */
 function cssColor(variable: string, fallback: string): string {
@@ -49,11 +70,13 @@ function withAlpha(hex: string, alpha: number): string {
 export function MarketChart({
   points,
   height = 260,
-  positive = true,
+  trend = 'flat',
+  currency = 'IDR',
 }: {
   points: HistoryPoint[];
   height?: number;
-  positive?: boolean;
+  trend?: ChartTrend;
+  currency?: 'IDR' | 'USD';
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const seriesRef = useRef<ISeriesApi<'Area'> | null>(null);
@@ -68,7 +91,7 @@ export function MarketChart({
     const borderColor = cssColor('--border', 'rgba(148, 163, 184, 0.3)');
 
     const chart = createChart(container, {
-      width: container.clientWidth,
+      width: Math.max(container.clientWidth, 320),
       height,
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
@@ -123,23 +146,36 @@ export function MarketChart({
     const chart = chartRef.current;
     if (!series || !chart) return;
 
-    const color = positive ? UP_COLOR : DOWN_COLOR;
+    const color = TREND_COLORS[trend];
 
     series.applyOptions({
       lineColor: color,
       topColor: withAlpha(color, 0.28),
       bottomColor: withAlpha(color, 0),
+      priceFormat: {
+        type: 'custom',
+        minMove: currency === 'IDR' ? 1 : 0.01,
+        formatter: priceFormatter(currency),
+      },
     });
 
+    // Urutkan menaik menurut waktu dan buang duplikasi waktu agar grafik
+    // tidak gagal render bila data masuk tidak terurut.
+    const ordered = [...points]
+      .sort((a, b) =>
+        a.time < b.time ? -1 : a.time > b.time ? 1 : 0,
+      )
+      .filter((point, index, array) => index === 0 || point.time !== array[index - 1].time);
+
     series.setData(
-      points.map<LineData<Time>>((point) => ({
+      ordered.map<LineData<Time>>((point) => ({
         time: point.time as Time,
         value: point.value,
       })),
     );
 
     chart.timeScale().fitContent();
-  }, [points, positive]);
+  }, [points, trend, currency]);
 
   return (
     <div

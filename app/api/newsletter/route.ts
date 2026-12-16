@@ -1,6 +1,18 @@
 import { NextResponse } from 'next/server';
 import { isMailerConfigured, maskEmail, sendEmail } from '@/lib/mailer';
 import {
+  buildConfirmUrl,
+  createNewsletterToken,
+  createRateLimiter,
+  getClientKey,
+  getSiteOrigin,
+  isNewsletterTokenConfigured,
+  normalizeEditions,
+  validateEmail,
+  verifyNewsletterToken,
+  type NewsletterEdition,
+} from '@/lib/newsletter';
+import {
   createAdminClient,
   isSupabaseAdminConfigured,
 } from '@/utils/supabase/server';
@@ -9,70 +21,24 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-/** Edisi yang tersedia di UI; nilai lain ditolak. */
-const EDITIONS = ['harian', 'ekonomi', 'mingguan'] as const;
-type Edition = (typeof EDITIONS)[number];
+const limiter = createRateLimiter({
+  max: 10,
+  windowMs: 60 * 60 * 1000,
+});
+const emailLimiter = createRateLimiter({ max: 3, windowMs: 15 * 60 * 1000 });
 
-const MAX_ATTEMPTS = 10;
-const ATTEMPT_WINDOW_MS = 60 * 60 * 1000;
-const MAX_TRACKED_CLIENTS = 5_000;
+const EDITION_LABELS: Record<NewsletterEdition, string> = {
+  harian: 'Ringkasan Harian',
+  ekonomi: 'Ekonomi & Pasar',
+  mingguan: 'Analisis Mingguan',
+};
 
-type AttemptWindow = { count: number; resetAt: number };
-const attempts = new Map<string, AttemptWindow>();
-
-/**
- * Rate limit in-memory per instance proses: cepat dan tanpa dependensi baru.
- * Catatan serverless multi-instance: kuota dihitung per instance, sehingga
- * batas efektif bisa kelipatan jumlah instance aktif. Ini tetap meredam
- * penyalahgunaan; batas global memerlukan store bersama (mis. Redis) dengan
- * kunci klien yang sama.
- */
-function pruneExpired(now: number) {
-  for (const [key, entry] of attempts) {
-    if (entry.resetAt <= now) attempts.delete(key);
-  }
-}
-
-/** Buang entri yang paling cepat kedaluwarsa agar map tetap terbatas. */
-function evictSoonestExpiring() {
-  let target: string | undefined;
-  let soonest = Number.POSITIVE_INFINITY;
-  for (const [key, entry] of attempts) {
-    if (entry.resetAt < soonest) {
-      soonest = entry.resetAt;
-      target = key;
-    }
-  }
-  if (target !== undefined) attempts.delete(target);
-}
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-function getClientKey(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  const firstHop = forwarded?.split(',')[0]?.trim();
-  return firstHop || request.headers.get('x-real-ip')?.trim() || 'unknown';
-}
-
-/**
- * Mencatat satu percobaan dan mengembalikan detik tunggu bila kuota habis.
- * `0` berarti permintaan boleh dilanjutkan.
- */
-function consumeAttempt(key: string, now: number): number {
-  pruneExpired(now);
-
-  const entry = attempts.get(key);
-  if (entry) {
-    if (entry.count >= MAX_ATTEMPTS) {
-      return Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
-    }
-    entry.count += 1;
-    return 0;
-  }
-
-  if (attempts.size >= MAX_TRACKED_CLIENTS) evictSoonestExpiring();
-  attempts.set(key, { count: 1, resetAt: now + ATTEMPT_WINDOW_MS });
-  return 0;
+function fail(
+  code: string,
+  status: number,
+  headers?: Record<string, string>,
+) {
+  return NextResponse.json({ error: code }, { status, headers });
 }
 
 /** PostgREST memakai PGRST205 saat tabel belum ada; Postgres memakai 42P01. */
@@ -84,47 +50,111 @@ function isMissingTable(error: { code?: string; message?: string }): boolean {
   );
 }
 
-function normalizeEditions(value: unknown): Edition[] {
-  if (!Array.isArray(value)) return [];
-  const picked = new Set<Edition>();
-  for (const item of value) {
-    if (typeof item !== 'string') continue;
-    const normalized = item.trim().toLowerCase();
-    if ((EDITIONS as readonly string[]).includes(normalized)) {
-      picked.add(normalized as Edition);
-    }
-  }
-  // Urutan stabil sesuai daftar edisi, bukan urutan kiriman klien.
-  return EDITIONS.filter((edition) => picked.has(edition));
+function logMissingTable(
+  where: string,
+  error: { code?: string; message?: string },
+) {
+  console.error(
+    `[newsletter] ${where}: tabel newsletter_subscribers belum ada atau tidak dapat diakses. ` +
+      'code=' +
+      (error.code ?? 'unknown') +
+      ', message=' +
+      (error.message ?? 'unknown') +
+      '. Jalankan supabase/migrations/20261202_create_newsletter_subscribers.sql.',
+  );
 }
 
-/** Kode error stabil; teks yang dilihat pengguna diterjemahkan di klien. */
-function fail(code: string, status: number, headers?: Record<string, string>) {
-  return NextResponse.json({ error: code }, { status, headers });
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-const EDITION_LABELS: Record<Edition, string> = {
-  harian: 'Ringkasan Harian',
-  ekonomi: 'Ekonomi & Pasar',
-  mingguan: 'Analisis Mingguan',
-};
-
-async function sendWelcomeEmail(email: string, editions: Edition[]): Promise<void> {
-  if (!isMailerConfigured()) {
-    console.warn('[newsletter] GMAIL_USER/GMAIL_APP_PASSWORD belum dikonfigurasi; email sambutan dilewati.');
-    return;
-  }
-
+async function sendVerificationEmail(
+  email: string,
+  editions: NewsletterEdition[],
+  confirmUrl: string,
+): Promise<void> {
   const editionList = editions.map((e) => EDITION_LABELS[e]).join(', ');
+  const safeUrl = escapeHtml(confirmUrl);
+  const safeEditions = escapeHtml(editionList);
 
+  const html =
+    '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" />' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1" /></head>' +
+    '<body style="margin:0;padding:24px 12px;background-color:#f4f4f5;font-family:Arial,sans-serif;color:#1a1a1a;line-height:1.6;">' +
+    '<div style="max-width:560px;margin:0 auto;background-color:#ffffff;border-radius:10px;overflow:hidden;">' +
+    '<div style="background-color:#c0392b;padding:20px 24px;"><h1 style="margin:0;font-size:22px;color:#ffffff;">KABARLOKA</h1></div>' +
+    '<div style="padding:24px;">' +
+    '<h2 style="margin:0 0 12px;font-size:20px;">Konfirmasi Langganan Newsletter</h2>' +
+    '<p style="margin:0 0 12px;">Halo,</p>' +
+    '<p style="margin:0 0 12px;">Kami menerima permintaan berlangganan newsletter KABARLOKA dengan alamat email ini. Buka tautan di bawah untuk mengaktifkan langganan Anda.</p>' +
+    '<p style="margin:0 0 12px;"><strong>Edisi yang dipilih:</strong> ' +
+    safeEditions +
+    '</p>' +
+    '<p style="margin:0 0 20px;"><a href="' +
+    safeUrl +
+    '" style="display:inline-block;background-color:#c0392b;color:#ffffff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700;">Aktifkan Langganan</a></p>' +
+    '<p style="margin:0 0 12px;font-size:12px;color:#6b7280;">Tautan berlaku 24 jam. Jika tombol tidak berfungsi, salin tautan ini ke browser Anda:<br />' +
+    safeUrl +
+    '</p>' +
+    '<p style="margin:0 0 12px;font-size:13px;color:#6b7280;">Abaikan email ini jika Anda tidak merasa mendaftar. Tanpa konfirmasi, email Anda tidak tersimpan sebagai pelanggan.</p>' +
+    '<p style="margin:0;">Salam,<br />Tim KABARLOKA</p>' +
+    '</div></div></body></html>';
+
+  const text = [
+    'KABARLOKA - Konfirmasi Langganan Newsletter',
+    '',
+    'Halo,',
+    'Kami menerima permintaan berlangganan newsletter KABARLOKA dengan alamat email ini.',
+    'Buka tautan berikut untuk mengaktifkan langganan (berlaku 24 jam):',
+    confirmUrl,
+    '',
+    `Edisi yang dipilih: ${editionList}`,
+    '',
+    'Abaikan email ini jika Anda tidak merasa mendaftar. Tanpa konfirmasi, email Anda tidak tersimpan sebagai pelanggan.',
+    '',
+    'Salam,',
+    'Tim KABARLOKA',
+  ].join('\n');
+
+  const result = await sendEmail({
+    to: email,
+    subject: 'Konfirmasi Langganan Newsletter KABARLOKA',
+    html,
+    text,
+  });
+
+  if (result.ok) {
+    console.log('[newsletter] Email verifikasi terkirim ke', maskEmail(email));
+  } else {
+    console.error(
+      '[newsletter] Gagal mengirim email verifikasi ke',
+      maskEmail(email),
+      result.error,
+    );
+  }
+}
+
+async function sendWelcomeEmail(
+  email: string,
+  editions: NewsletterEdition[],
+): Promise<void> {
+  if (!isMailerConfigured()) return;
+  const editionList = editions.map((e) => EDITION_LABELS[e]).join(', ');
   const html =
     '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" /></head>' +
     '<body style="font-family: Arial, sans-serif; color: #1a1a1a; line-height: 1.6;">' +
     '<h2 style="color: #c0392b;">Selamat Datang di Newsletter KABARLOKA</h2>' +
     '<p>Halo,</p>' +
-    '<p>Terima kasih telah berlangganan newsletter KABARLOKA. Anda akan menerima ringkasan berita pilihan langsung ke kotak masuk Anda.</p>' +
-    '<p><strong>Edisi yang Anda pilih:</strong> ' + editionList + '</p>' +
-    '<p>Kami tidak membagikan alamat email Anda ke pihak ketiga dan hanya mengirim email sesuai jadwal edisi.</p>' +
+    '<p>Langganan Anda sudah aktif. Anda akan menerima ringkasan berita pilihan langsung ke kotak masuk Anda.</p>' +
+    '<p><strong>Edisi yang Anda pilih:</strong> ' +
+    escapeHtml(editionList) +
+    '</p>' +
+    '<p>Berhenti berlangganan kapan saja lewat tautan di footer setiap email atau halaman Newsletter.</p>' +
     '<p>Salam,<br />Tim KABARLOKA</p>' +
     '</body></html>';
 
@@ -137,14 +167,22 @@ async function sendWelcomeEmail(email: string, editions: Edition[]): Promise<voi
   if (result.ok) {
     console.log('[newsletter] Email sambutan terkirim ke', maskEmail(email));
   } else {
-    console.error('[newsletter] Gagal mengirim email sambutan ke', maskEmail(email), result.error);
+    console.error(
+      '[newsletter] Gagal mengirim email sambutan ke',
+      maskEmail(email),
+      result.error,
+    );
   }
 }
 
-export async function POST(request: Request) {
-  // Batasi semua percobaan, bukan hanya yang gagal validasi.
-  const retryAfter = consumeAttempt(getClientKey(request), Date.now());
+function errorCodeForInvalidEmail(
+  reason: 'empty' | 'format' | 'disposable',
+): string {
+  return reason === 'disposable' ? 'disposable_email' : 'invalid_email';
+}
 
+export async function POST(request: Request) {
+  const retryAfter = limiter.consume(getClientKey(request));
   if (retryAfter > 0) {
     return fail('rate_limited', 429, { 'Retry-After': String(retryAfter) });
   }
@@ -166,11 +204,15 @@ export async function POST(request: Request) {
     source?: unknown;
   };
 
-  const trimmedEmail =
-    typeof email === 'string' ? email.trim().toLowerCase() : '';
+  const emailCheck = validateEmail(email);
+  if (!emailCheck.ok) {
+    return fail(errorCodeForInvalidEmail(emailCheck.reason), 400);
+  }
+  const trimmedEmail = emailCheck.email;
 
-  if (!trimmedEmail || trimmedEmail.length > 254 || !EMAIL_PATTERN.test(trimmedEmail)) {
-    return fail('invalid_email', 400);
+  const emailWait = emailLimiter.consume('email:' + trimmedEmail);
+  if (emailWait > 0) {
+    return fail('rate_limited', 429, { 'Retry-After': String(emailWait) });
   }
 
   const validatedEditions = normalizeEditions(editions);
@@ -180,18 +222,18 @@ export async function POST(request: Request) {
 
   const validatedSource = source === 'footer' ? 'footer' : 'page';
 
-  if (!isSupabaseAdminConfigured()) {
+  if (
+    !isSupabaseAdminConfigured() ||
+    !isMailerConfigured() ||
+    !isNewsletterTokenConfigured()
+  ) {
     console.error(
-      '[newsletter] Supabase admin client belum dikonfigurasi. ' +
-        'NEXT_PUBLIC_SUPABASE_URL=' +
-        (process.env.NEXT_PUBLIC_SUPABASE_URL ? 'set' : 'missing') +
-        ', SUPABASE_SERVICE_ROLE_KEY=' +
-        (process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.SUPABASE_SERVICE_KEY ||
-        process.env.SUPABASE_SECRET_KEY ||
-        process.env.SUPABASE_SERVICE_ROLE
-          ? 'set'
-          : 'missing'),
+      '[newsletter] konfigurasi belum lengkap: supabase=' +
+        (isSupabaseAdminConfigured() ? 'set' : 'missing') +
+        ', mailer=' +
+        (isMailerConfigured() ? 'set' : 'missing') +
+        ', token=' +
+        (isNewsletterTokenConfigured() ? 'set' : 'missing'),
     );
     return fail('unavailable', 503);
   }
@@ -207,95 +249,156 @@ export async function POST(request: Request) {
 
     if (readError) {
       if (isMissingTable(readError)) {
-        console.error(
-          '[newsletter] Tabel newsletter_subscribers belum ada atau tidak dapat diakses. ' +
-            'code=' +
-            (readError.code ?? 'unknown') +
-            ', message=' +
-            (readError.message ?? 'unknown') +
-            '. Jalankan supabase/migrations/20261202_create_newsletter_subscribers.sql.'
-        );
+        logMissingTable('read failed', readError);
         return fail('unavailable', 503);
       }
       console.error('[newsletter] read failed:', readError.message);
       return fail('server_error', 500);
     }
 
-    if (existing) {
-      const currentEditions = Array.isArray(existing.editions)
+    const currentEditions =
+      existing && Array.isArray(existing.editions)
         ? (existing.editions as string[])
         : [];
-      const mergedEditions = normalizeEditions([
-        ...currentEditions,
-        ...validatedEditions,
-      ]);
+    const mergedEditions = normalizeEditions([
+      ...currentEditions,
+      ...validatedEditions,
+    ]);
 
+    const token = createNewsletterToken({
+      purpose: 'subscribe',
+      email: trimmedEmail,
+      editions: mergedEditions,
+      source: validatedSource,
+    });
+    if (!token) return fail('unavailable', 503);
+
+    const origin = getSiteOrigin(request);
+    const confirmUrl = buildConfirmUrl(
+      origin,
+      '/api/newsletter',
+      token,
+    );
+
+    await sendVerificationEmail(trimmedEmail, mergedEditions, confirmUrl);
+
+    console.log(
+      '[newsletter] verifikasi langganan dikirim ke',
+      maskEmail(trimmedEmail),
+      '(edisi=' + mergedEditions.join(',') + ')',
+    );
+
+    // Respons seragam: tidak membocorkan apakah email sudah terdaftar.
+    return NextResponse.json(
+      { success: true, verificationRequired: true },
+      { status: 202 },
+    );
+  } catch (error) {
+    console.error(
+      '[newsletter] unexpected error:',
+      error instanceof Error ? error.message : 'unknown',
+    );
+    return fail('server_error', 500);
+  }
+}
+
+export async function GET(request: Request) {
+  let target: URL;
+  try {
+    target = new URL(request.url);
+  } catch {
+    return fail('invalid_request', 400);
+  }
+
+  const origin = getSiteOrigin(request);
+  const redirect = (key: 'verify' | 'unsubscribe', value: string) => {
+    const url = new URL('/newsletter', origin);
+    url.searchParams.set(key, value);
+    url.hash = key === 'verify' ? 'daftar-title' : 'batal-title';
+    return NextResponse.redirect(url, 303);
+  };
+
+  const token = target.searchParams.get('token');
+  const verified = verifyNewsletterToken(token, 'subscribe');
+  if (!verified.ok) {
+    return redirect('verify', verified.reason);
+  }
+
+  const { email } = verified.payload;
+  const pickedEditions = normalizeEditions(verified.payload.editions);
+  if (pickedEditions.length === 0) {
+    return redirect('verify', 'invalid');
+  }
+  if (!isSupabaseAdminConfigured()) {
+    return redirect('verify', 'unavailable');
+  }
+
+  const supabase = createAdminClient();
+  try {
+    const { data: existing, error: readError } = await supabase
+      .from('newsletter_subscribers')
+      .select('id, editions')
+      .eq('email', email)
+      .maybeSingle();
+
+    if (readError) {
+      if (isMissingTable(readError)) {
+        logMissingTable('confirm read failed', readError);
+        return redirect('verify', 'unavailable');
+      }
+      console.error('[newsletter] confirm read failed:', readError.message);
+      return redirect('verify', 'error');
+    }
+
+    if (existing) {
+      const current = Array.isArray(existing.editions)
+        ? (existing.editions as string[])
+        : [];
+      const merged = normalizeEditions([...current, ...pickedEditions]);
       const { error: updateError } = await supabase
         .from('newsletter_subscribers')
-        .update({ editions: mergedEditions, source: validatedSource })
+        .update({ editions: merged, source: verified.payload.source })
         .eq('id', existing.id);
-
       if (updateError) {
-        console.error('[newsletter] update failed:', updateError.message);
-        return fail('server_error', 500);
+        console.error('[newsletter] confirm update failed:', updateError.message);
+        return redirect('verify', 'error');
       }
-
-      try {
-        await sendWelcomeEmail(trimmedEmail, mergedEditions);
-      } catch (emailError) {
-        console.error(
-          '[newsletter] unexpected welcome email error:',
-          emailError instanceof Error ? emailError.message : 'unknown',
-        );
+    } else {
+      const { error: insertError } = await supabase
+        .from('newsletter_subscribers')
+        .insert({
+          email,
+          editions: pickedEditions,
+          source: verified.payload.source,
+        });
+      if (insertError) {
+        if (insertError.code === '23505') {
+          // Sudah dibuat permintaan lain; anggap berhasil.
+        } else if (isMissingTable(insertError)) {
+          logMissingTable('confirm insert failed', insertError);
+          return redirect('verify', 'unavailable');
+        } else {
+          console.error('[newsletter] confirm insert failed:', insertError.message);
+          return redirect('verify', 'error');
+        }
       }
-
-      // Respons seragam agar tidak membocorkan status langganan sebuah email.
-      return NextResponse.json({ success: true }, { status: 200 });
     }
 
-    const { error: insertError } = await supabase
-      .from('newsletter_subscribers')
-      .insert({
-        email: trimmedEmail,
-        editions: validatedEditions,
-        source: validatedSource,
-      });
-
-    if (insertError) {
-      // Balapan dua permintaan bersamaan: baris sudah dibuat permintaan lain.
-      if (insertError.code === '23505') {
-        return NextResponse.json({ success: true }, { status: 200 });
-      }
-      if (isMissingTable(insertError)) {
-        console.error(
-          '[newsletter] Tabel newsletter_subscribers belum ada atau tidak dapat diakses. ' +
-            'code=' +
-            (insertError.code ?? 'unknown') +
-            ', message=' +
-            (insertError.message ?? 'unknown') +
-            '. Jalankan supabase/migrations/20261202_create_newsletter_subscribers.sql.'
-        );
-        return fail('unavailable', 503);
-      }
-      console.error('[newsletter] insert failed:', insertError.message);
-      return fail('server_error', 500);
-    }
-
+    console.log('[newsletter] langganan terverifikasi untuk', maskEmail(email));
     try {
-      await sendWelcomeEmail(trimmedEmail, validatedEditions);
+      await sendWelcomeEmail(email, pickedEditions);
     } catch (emailError) {
       console.error(
         '[newsletter] unexpected welcome email error:',
         emailError instanceof Error ? emailError.message : 'unknown',
       );
     }
-
-    return NextResponse.json({ success: true }, { status: 201 });
+    return redirect('verify', 'success');
   } catch (error) {
     console.error(
-      '[newsletter] unexpected error:',
-      error instanceof Error ? error.message : 'unknown'
+      '[newsletter] confirm unexpected error:',
+      error instanceof Error ? error.message : 'unknown',
     );
-    return fail('server_error', 500);
+    return redirect('verify', 'error');
   }
 }

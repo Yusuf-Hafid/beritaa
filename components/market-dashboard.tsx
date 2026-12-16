@@ -8,10 +8,11 @@ import {
   Check,
   ChevronsUpDown,
   LineChart as LineChartIcon,
+  Minus,
   TrendingUp,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import type { HistoryPoint } from '@/components/market-chart';
+import type { ChartTrend, HistoryPoint } from '@/components/market-chart';
 import { cn } from '@/lib/utils';
 
 // lightweight-charts cukup besar; memuatnya lewat dynamic import agar parse
@@ -109,6 +110,7 @@ interface RatesPayload {
   status: string;
   base?: string;
   total?: number;
+  updatedAt?: string | null;
   rates?: CurrencyRate[];
   message?: string;
 }
@@ -118,6 +120,7 @@ interface MarketState {
   loading: boolean;
   loaded: boolean;
   error: string | null;
+  updatedAt: string | null;
 }
 
 const MARKETS: { id: Market; label: string; currency: 'IDR' | 'USD' }[] = [
@@ -132,20 +135,8 @@ const initialState: MarketState = {
   loading: false,
   loaded: false,
   error: null,
+  updatedAt: null,
 };
-
-function formatStockPrice(value: number, currency: 'IDR' | 'USD'): string {
-  if (!Number.isFinite(value)) return '—';
-
-  if (currency === 'IDR') {
-    return `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(value)}`;
-  }
-
-  return `$${new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value)}`;
-}
 
 // Mata uang yang lazim ditampilkan tanpa desimal (ISO 4217 exponent 0 + IDR).
 const ZERO_DECIMAL_CURRENCIES = new Set([
@@ -168,59 +159,382 @@ const ZERO_DECIMAL_CURRENCIES = new Set([
   'XPF',
 ]);
 
-// Simbol di depan angka; spasi hanya untuk simbol berbentuk huruf (Rp, RM, S$).
+// Simbol di depan angka. Simbol menempel pada angka (Rp5.700, S$1,50, CN¥7,20);
+// kode huruf tiga karakter (AED, SAR, CHF) dipisah spasi. CNY dibedakan dari JPY.
 const CURRENCY_SYMBOLS: Record<string, string> = {
   AED: 'AED ',
   AUD: 'A$',
   CAD: 'C$',
   CHF: 'CHF ',
-  CNY: '¥',
+  CNY: 'CN¥',
   EUR: '€',
   GBP: '£',
   HKD: 'HK$',
-  IDR: 'Rp ',
+  IDR: 'Rp',
   INR: '₹',
   JPY: '¥',
   KRW: '₩',
-  MYR: 'RM ',
+  MYR: 'RM',
   NZD: 'NZ$',
   PHP: '₱',
   SAR: 'SAR ',
-  SGD: 'S$ ',
+  SGD: 'S$',
   THB: '฿',
   TWD: 'NT$',
   USD: '$',
   VND: '₫',
 };
 
-function formatCurrencyAmount(value: number, code: string): string {
+// Desimal seragam per mata uang: 0 untuk IDR/JPY dsb., 4 hanya untuk nilai
+// sangat kecil (< 0,01), selebihnya 2.
+function currencyDigits(code: string, value = 0): number {
+  const currency = code.toUpperCase();
+  if (ZERO_DECIMAL_CURRENCIES.has(currency)) return 0;
+  const abs = Math.abs(value);
+  if (abs > 0 && abs < 0.01) return 4;
+  return 2;
+}
+
+function formatAbsNumber(value: number, digits: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(Math.abs(value));
+}
+
+/**
+ * Nominal mata uang locale id-ID. Tanda selalu di depan simbol:
+ * -Rp92.175, -$5,00, +$0,44. Nilai yang dibulatkan ke nol tanpa tanda.
+ */
+function formatCurrencyAmount(
+  value: number,
+  code: string,
+  options: { signed?: boolean } = {},
+): string {
   if (!Number.isFinite(value)) return '—';
 
   const currency = code.toUpperCase();
-  const digits = ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : 2;
-  const number = new Intl.NumberFormat('id-ID', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(value);
-
+  const digits = currencyDigits(currency, value);
+  const number = formatAbsNumber(value, digits);
+  const isZero = /^[0.,\s]+$/.test(number);
   const symbol = CURRENCY_SYMBOLS[currency];
-  if (symbol) return `${symbol}${number}`;
 
-  try {
-    return new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(value);
-  } catch {
-    return `${number} ${currency}`;
+  let body: string;
+  if (symbol) {
+    body = `${symbol}${number}`;
+  } else {
+    try {
+      body = new Intl.NumberFormat('id-ID', {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+        signDisplay: 'never',
+      }).format(Math.abs(value));
+    } catch {
+      body = `${number} ${currency}`;
+    }
   }
+
+  if (isZero) return body;
+  if (value < 0) return `-${body}`;
+  return options.signed ? `+${body}` : body;
 }
 
-function formatVolume(value: number): string {
+function formatStockPrice(value: number, currency: 'IDR' | 'USD'): string {
+  return formatCurrencyAmount(value, currency);
+}
+
+/** Kurs 1 USD ke mata uang tujuan dengan desimal seragam. */
+function formatRate(value: number, code: string): string {
+  if (!Number.isFinite(value)) return '—';
+  return formatAbsNumber(value, currencyDigits(code, value));
+}
+
+/**
+ * Persen locale id-ID; tanda mengikuti hasil pembulatan.
+ * 0,004 → "0,00%" dan -0,004 → "0,00%" tanpa tanda.
+ */
+function formatPercent(value: number): string {
+  if (!Number.isFinite(value)) return '—';
+  return `${new Intl.NumberFormat('id-ID', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+    signDisplay: 'exceptZero',
+  }).format(value)}%`;
+}
+
+function percentTrend(formattedPercent: string): ChartTrend {
+  if (formattedPercent.startsWith('+')) return 'up';
+  if (formattedPercent.startsWith('-')) return 'down';
+  return 'flat';
+}
+
+function trendTextClass(trend: ChartTrend): string {
+  if (trend === 'up') return 'text-emerald-600 dark:text-emerald-400';
+  if (trend === 'down') return 'text-red-600 dark:text-red-400';
+  return 'text-muted-foreground';
+}
+
+function formatVolume(value: number, currency: 'IDR' | 'USD'): string {
   if (!Number.isFinite(value) || value <= 0) return '—';
-  return new Intl.NumberFormat('id-ID', { notation: 'compact' }).format(value);
+  const formatted = new Intl.NumberFormat('id-ID', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(value);
+  const unit = currency === 'IDR' ? 'lembar' : 'saham';
+  return `${formatted}\u00A0${unit}`;
+}
+
+/**
+ * Baca nominal format Indonesia: titik ribuan, koma desimal.
+ * "1.500,50" → 1500.5, "1.000" → 1000, "1,5" → 1.5. Nilai negatif ditolak.
+ */
+function parseAmount(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  let normalized: string;
+  if (trimmed.includes(',')) {
+    normalized = trimmed.replace(/\./g, '').replace(',', '.');
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(trimmed)) {
+    normalized = trimmed.replace(/\./g, '');
+  } else {
+    normalized = trimmed;
+  }
+
+  const value = Number(normalized);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return value;
+}
+
+const updatedAtFormatter = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+function formatUpdatedAt(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return `${updatedAtFormatter.format(date)} WIB`;
+}
+
+const WEEKDAY_INDEX: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+const SHORT_WEEKDAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+type ZonedParts = {
+  weekday: number;
+  dayIndex: number;
+  minutes: number;
+};
+
+function zonedParts(date: Date, timeZone: string): ZonedParts {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const values: Record<string, string> = {};
+  for (const part of parts) values[part.type] = part.value;
+
+  const year = Number(values.year ?? '1970');
+  const month = Number(values.month ?? '1');
+  const day = Number(values.day ?? '1');
+  const hour = Number(values.hour ?? '0') % 24;
+  const minute = Number(values.minute ?? '0');
+  return {
+    weekday: WEEKDAY_INDEX[values.weekday ?? ''] ?? 0,
+    dayIndex: Math.round(Date.UTC(year, month - 1, day) / DAY_MS),
+    minutes: hour * 60 + minute,
+  };
+}
+
+function isWeekday(weekday: number): boolean {
+  return weekday >= 1 && weekday <= 5;
+}
+
+/** 1970-01-01 adalah Kamis (indeks 4). */
+function weekdayFromDayIndex(dayIndex: number): number {
+  return (((dayIndex % 7) + 7 + 4) % 7);
+}
+
+function formatClock(totalMinutes: number): string {
+  const normalized = ((totalMinutes % 1440) + 1440) % 1440;
+  const hour = Math.floor(normalized / 60);
+  const minute = normalized % 60;
+  return `${String(hour).padStart(2, '0')}.${String(minute).padStart(2, '0')}`;
+}
+
+/** Selisih menit zona waktu terhadap UTC pada instant tertentu (menangani DST). */
+function timeZoneOffsetMinutes(date: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const values: Record<string, string> = {};
+  for (const part of parts) values[part.type] = part.value;
+
+  const asUtc = Date.UTC(
+    Number(values.year ?? '1970'),
+    Number(values.month ?? '1') - 1,
+    Number(values.day ?? '1'),
+    Number(values.hour ?? '0') % 24,
+    Number(values.minute ?? '0'),
+    Number(values.second ?? '0'),
+  );
+  return Math.round((asUtc - date.getTime()) / 60000);
+}
+
+/** Ubah tanggal + jam dinding suatu zona waktu menjadi instant UTC. */
+function zonedWallTimeToDate(
+  dayIndex: number,
+  minutes: number,
+  timeZone: string,
+): Date {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  const guess = new Date(dayIndex * DAY_MS + hour * 3600000 + minute * 60000);
+  let offset = timeZoneOffsetMinutes(guess, timeZone);
+  let instant = new Date(guess.getTime() - offset * 60000);
+  const settledOffset = timeZoneOffsetMinutes(instant, timeZone);
+  if (settledOffset !== offset) {
+    offset = settledOffset;
+    instant = new Date(guess.getTime() - offset * 60000);
+  }
+  return instant;
+}
+
+type MarketStatus = {
+  open: boolean;
+  nextLabel: string;
+};
+
+const IDX_SESSIONS: ReadonlyArray<{ open: number; close: number }> = [
+  { open: 9 * 60, close: 12 * 60 },
+  { open: 13 * 60 + 30, close: 15 * 60 + 49 },
+];
+const NYSE_OPEN = 9 * 60 + 30;
+const NYSE_CLOSE = 16 * 60;
+
+/** Status sesi bursa menurut jam lokal pasar. Libur nasional belum dihitung. */
+function getMarketStatus(market: Market, now: Date): MarketStatus {
+  const wibNow = zonedParts(now, 'Asia/Jakarta');
+
+  if (market === 'nasional') {
+    const weekdayNow = isWeekday(wibNow.weekday);
+    const activeSession = weekdayNow
+      ? IDX_SESSIONS.find(
+          (session) =>
+            wibNow.minutes >= session.open && wibNow.minutes < session.close,
+        )
+      : undefined;
+
+    if (activeSession) {
+      return {
+        open: true,
+        nextLabel: `Tutup ${formatClock(activeSession.close)} WIB`,
+      };
+    }
+
+    let dayOffset = 0;
+    let nextOpen = IDX_SESSIONS[0].open;
+    if (weekdayNow && wibNow.minutes < IDX_SESSIONS[0].open) {
+      dayOffset = 0;
+    } else if (
+      weekdayNow &&
+      wibNow.minutes >= IDX_SESSIONS[0].close &&
+      wibNow.minutes < IDX_SESSIONS[1].open
+    ) {
+      // Jeda siang: pasar tutup sementara, buka lagi sesi II hari yang sama.
+      dayOffset = 0;
+      nextOpen = IDX_SESSIONS[1].open;
+    } else {
+      dayOffset = 1;
+      while (!isWeekday((wibNow.weekday + dayOffset) % 7)) dayOffset += 1;
+    }
+
+    const dayLabel =
+      dayOffset === 0
+        ? ''
+        : `${SHORT_WEEKDAYS[(wibNow.weekday + dayOffset) % 7]}, `;
+    return {
+      open: false,
+      nextLabel: `Buka ${dayLabel}${formatClock(nextOpen)} WIB`,
+    };
+  }
+
+  const etNow = zonedParts(now, 'America/New_York');
+  const etWeekdayNow = isWeekday(etNow.weekday);
+  const isOpen =
+    etWeekdayNow && etNow.minutes >= NYSE_OPEN && etNow.minutes < NYSE_CLOSE;
+
+  if (isOpen) {
+    const closeInstant = zonedWallTimeToDate(
+      etNow.dayIndex,
+      NYSE_CLOSE,
+      'America/New_York',
+    );
+    const wibClose = zonedParts(closeInstant, 'Asia/Jakarta');
+    const wibDayOffset = wibClose.dayIndex - wibNow.dayIndex;
+    const wibDaySuffix =
+      wibDayOffset === 0
+        ? ''
+        : wibDayOffset === 1
+          ? ' besok'
+          : ` ${SHORT_WEEKDAYS[wibClose.weekday]}`;
+    return {
+      open: true,
+      nextLabel: `Tutup ${formatClock(NYSE_CLOSE)} ET · ${formatClock(wibClose.minutes)} WIB${wibDaySuffix}`,
+    };
+  }
+
+  let openDayOffset = 0;
+  if (!etWeekdayNow || etNow.minutes >= NYSE_CLOSE) {
+    openDayOffset = 1;
+    while (!isWeekday((etNow.weekday + openDayOffset) % 7)) openDayOffset += 1;
+  }
+  const openDayIndex = etNow.dayIndex + openDayOffset;
+  const openInstant = zonedWallTimeToDate(
+    openDayIndex,
+    NYSE_OPEN,
+    'America/New_York',
+  );
+  const wibOpen = zonedParts(openInstant, 'Asia/Jakarta');
+  const openWeekday = weekdayFromDayIndex(openDayIndex);
+  // Jam buka NYSE dan padanan WIB-nya jatuh pada tanggal kalender yang sama.
+  const dayLabel =
+    openDayOffset > 0 ? `${SHORT_WEEKDAYS[openWeekday]}, ` : '';
+  return {
+    open: false,
+    nextLabel: `Buka ${dayLabel}${formatClock(NYSE_OPEN)} ET · ${formatClock(wibOpen.minutes)} WIB`,
+  };
 }
 
 export function MarketDashboard() {
@@ -235,8 +549,10 @@ export function MarketDashboard() {
   });
 
   const [rates, setRates] = useState<CurrencyRate[]>([]);
+  const [ratesUpdatedAt, setRatesUpdatedAt] = useState<string | null>(null);
   const [ratesError, setRatesError] = useState<string | null>(null);
   const [ratesLoading, setRatesLoading] = useState(true);
+  const [now, setNow] = useState<Date | null>(null);
 
   const [amount, setAmount] = useState('1');
   const [targetCode, setTargetCode] = useState('IDR');
@@ -265,6 +581,7 @@ export function MarketDashboard() {
           loading: false,
           loaded: true,
           error: null,
+          updatedAt: payload.updatedAt ?? null,
         },
       }));
     } catch (error) {
@@ -278,6 +595,7 @@ export function MarketDashboard() {
             error instanceof Error
               ? error.message
               : 'Tidak bisa menghubungi server.',
+          updatedAt: null,
         },
       }));
     }
@@ -303,6 +621,7 @@ export function MarketDashboard() {
         if (!active) return;
 
         setRates(payload.rates);
+        setRatesUpdatedAt(payload.updatedAt ?? null);
       } catch (error) {
         if (!active) return;
         setRatesError(
@@ -318,6 +637,12 @@ export function MarketDashboard() {
     return () => {
       active = false;
     };
+  }, []);
+
+  useEffect(() => {
+    setNow(new Date());
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -360,11 +685,36 @@ export function MarketDashboard() {
   }, [currencyQuery, rates]);
 
   const targetCurrency = rates.find((currency) => currency.code === targetCode);
-  const amountValue = Number.parseFloat(amount.replace(',', '.'));
+  const amountValue = parseAmount(amount);
   const converted =
-    targetCurrency && Number.isFinite(amountValue)
+    targetCurrency && amountValue !== null
       ? amountValue * targetCurrency.rate
       : null;
+
+  const activePercent = activeStock
+    ? formatPercent(activeStock.percentChange)
+    : '—';
+  const activeTrend: ChartTrend = percentTrend(activePercent);
+  const activeChange = activeStock
+    ? formatCurrencyAmount(activeStock.change, activeStock.currency, {
+        signed: true,
+      })
+    : '—';
+  const chartTrend: ChartTrend =
+    activeStock && activeStock.history.length >= 2
+      ? (() => {
+          const first = activeStock.history[0].value;
+          const last =
+            activeStock.history[activeStock.history.length - 1].value;
+          if (last > first) return 'up';
+          if (last < first) return 'down';
+          return 'flat';
+        })()
+      : activeTrend;
+
+  const stockUpdatedLabel = formatUpdatedAt(current.updatedAt);
+  const ratesUpdatedLabel = formatUpdatedAt(ratesUpdatedAt);
+  const marketStatus = now ? getMarketStatus(market, now) : null;
 
   const selectCurrency = (code: string) => {
     setTargetCode(code);
@@ -424,6 +774,47 @@ export function MarketDashboard() {
             ))}
           </div>
 
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.6875rem] text-muted-foreground">
+              <p className="tabular-nums">
+                {stockUpdatedLabel ? `Diperbarui ${stockUpdatedLabel} · ` : ''}
+                Sumber: Yahoo Finance
+              </p>
+              {marketStatus && (
+                <span
+                  className={cn(
+                    'ml-auto inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-bold',
+                    marketStatus.open
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span
+                      className={cn(
+                        'h-1.5 w-1.5 shrink-0 rounded-full',
+                        marketStatus.open
+                          ? 'bg-emerald-500'
+                          : 'bg-muted-foreground/60',
+                      )}
+                      aria-hidden
+                    />
+                    {marketStatus.open ? 'Pasar terbuka' : 'Pasar tertutup'}
+                  </span>
+                  <span className="font-medium tabular-nums text-muted-foreground">
+                    · {marketStatus.nextLabel}
+                    <span aria-hidden>*</span>
+                  </span>
+                </span>
+              )}
+            </div>
+            {marketStatus && (
+              <p className="text-right text-[0.625rem] leading-snug text-muted-foreground">
+                *Jadwal belum menghitung hari libur bursa.
+              </p>
+            )}
+          </div>
+
           {current.error && (
             <p
               aria-live="polite"
@@ -448,6 +839,8 @@ export function MarketDashboard() {
             <ul className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border">
               {current.stocks.map((stock) => {
                 const isActive = activeStock?.symbol === stock.symbol;
+                const percentText = formatPercent(stock.percentChange);
+                const trend = percentTrend(percentText);
 
                 return (
                   <li key={stock.symbol}>
@@ -490,16 +883,17 @@ export function MarketDashboard() {
                         <span
                           className={cn(
                             'inline-flex items-center gap-0.5 text-xs font-bold tabular-nums',
-                            stock.isUp ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400',
+                            trendTextClass(trend),
                           )}
                         >
-                          {stock.isUp ? (
+                          {trend === 'up' ? (
                             <ArrowUpRight className="h-3 w-3" aria-hidden />
-                          ) : (
+                          ) : trend === 'down' ? (
                             <ArrowDownRight className="h-3 w-3" aria-hidden />
+                          ) : (
+                            <Minus className="h-3 w-3" aria-hidden />
                           )}
-                          {stock.percentChange >= 0 ? '+' : ''}
-                          {stock.percentChange.toFixed(2)}%
+                          {percentText}
                         </span>
                       </span>
                     </button>
@@ -511,40 +905,57 @@ export function MarketDashboard() {
 
           {activeStock && (
             <>
-              <div className="flex flex-wrap items-end justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-3 sm:px-4">
-                <div>
-                  <p className="eyebrow text-muted-foreground">
+              <div className="rounded-xl border border-border bg-muted/30 p-4 sm:p-5">
+                <div className="min-w-0 space-y-1.5">
+                  <p className="eyebrow break-words text-muted-foreground">
                     {activeStock.displaySymbol} · {activeStock.name}
                   </p>
-                  <p className="mt-1 break-words font-serif text-xl font-black tabular-nums tracking-tight text-foreground sm:text-2xl">
+                  <p className="break-words font-sans text-xl font-extrabold tabular-nums tracking-tight text-foreground sm:text-2xl">
                     {formatStockPrice(activeStock.price, activeStock.currency)}
                   </p>
+                  <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-bold tabular-nums">
+                    <span className={trendTextClass(activeTrend)}>
+                      {activeChange}
+                    </span>
+                    <span className={trendTextClass(activeTrend)}>
+                      ({activePercent})
+                    </span>
+                    <span className="font-medium text-muted-foreground">
+                      · hari ini
+                    </span>
+                  </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span>
-                    <span className="font-bold uppercase tracking-[0.1em]">
-                      High
-                    </span>{' '}
-                    <span className="font-extrabold tabular-nums text-foreground">
-                      {formatStockPrice(activeStock.high, activeStock.currency)}
-                    </span>
-                  </span>
-                  <span>
-                    <span className="font-bold uppercase tracking-[0.1em]">
-                      Low
-                    </span>{' '}
-                    <span className="font-extrabold tabular-nums text-foreground">
-                      {formatStockPrice(activeStock.low, activeStock.currency)}
-                    </span>
-                  </span>
-                  <span>
-                    <span className="font-bold uppercase tracking-[0.1em]">
-                      Vol
-                    </span>{' '}
-                    <span className="font-extrabold tabular-nums text-foreground">
-                      {formatVolume(activeStock.volume)}
-                    </span>
-                  </span>
+
+                <div className="mt-4 border-t border-border/60 pt-3.5 sm:mt-5 sm:pt-4">
+                  <p className="text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
+                    Hari ini
+                  </p>
+                  <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 sm:gap-x-6">
+                    <div className="min-w-0 space-y-0.5">
+                      <dt className="text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+                        Tertinggi
+                      </dt>
+                      <dd className="whitespace-nowrap text-[0.8125rem] font-extrabold tabular-nums text-foreground sm:text-sm">
+                        {formatStockPrice(activeStock.high, activeStock.currency)}
+                      </dd>
+                    </div>
+                    <div className="min-w-0 space-y-0.5">
+                      <dt className="text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+                        Terendah
+                      </dt>
+                      <dd className="whitespace-nowrap text-[0.8125rem] font-extrabold tabular-nums text-foreground sm:text-sm">
+                        {formatStockPrice(activeStock.low, activeStock.currency)}
+                      </dd>
+                    </div>
+                    <div className="col-span-2 min-w-0 space-y-0.5 sm:col-span-1">
+                      <dt className="text-[0.625rem] font-bold uppercase tracking-[0.1em] text-muted-foreground">
+                        Volume
+                      </dt>
+                      <dd className="whitespace-nowrap text-[0.8125rem] font-extrabold tabular-nums text-foreground sm:text-sm">
+                        {formatVolume(activeStock.volume, activeStock.currency)}
+                      </dd>
+                    </div>
+                  </dl>
                 </div>
               </div>
 
@@ -555,9 +966,14 @@ export function MarketDashboard() {
                       className="h-3.5 w-3.5 text-brand"
                       aria-hidden
                     />
-                    Grafik 30 hari
+                    Grafik 30 hari (penutupan harian)
                   </p>
                 </div>
+
+                <p className="px-2 pb-1 text-[0.625rem] leading-snug text-muted-foreground">
+                  Titik terakhir mengikuti harga terakhir; perubahan di atas adalah
+                  perubahan hari ini.
+                </p>
 
                 {activeStock.history.length > 0 ? (
                   <ChartErrorBoundary
@@ -570,7 +986,8 @@ export function MarketDashboard() {
                   >
                     <MarketChart
                       points={activeStock.history}
-                      positive={activeStock.isUp}
+                      trend={chartTrend}
+                      currency={activeStock.currency}
                     />
                   </ChartErrorBoundary>
                 ) : (
@@ -605,18 +1022,24 @@ export function MarketDashboard() {
               </span>
               <input
                 id="market-amount"
-                type="number"
-                min="0"
-                step="any"
+                type="text"
                 inputMode="decimal"
+                autoComplete="off"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
-                className="w-full rounded-xl border border-border bg-background py-2 pl-7 pr-14 text-sm font-bold text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                aria-describedby="market-amount-hint"
+                className="w-full rounded-xl border border-border bg-background py-2 pl-7 pr-14 text-sm font-bold tabular-nums text-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
               />
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
                 USD
               </span>
             </div>
+            <p
+              id="market-amount-hint"
+              className="mt-1 text-[0.625rem] text-muted-foreground"
+            >
+              Contoh: 1.500,50 (titik ribuan, koma desimal)
+            </p>
 
             <label
               htmlFor="market-currency-search"
@@ -699,9 +1122,7 @@ export function MarketDashboard() {
                             </span>
                           </span>
                           <span className="flex-shrink-0 text-xs tabular-nums text-muted-foreground">
-                            {currency.rate.toLocaleString('id-ID', {
-                              maximumFractionDigits: 4,
-                            })}
+                            {formatRate(currency.rate, currency.code)}
                           </span>
                         </button>
                       </li>
@@ -715,13 +1136,13 @@ export function MarketDashboard() {
               <p className="text-xs font-bold uppercase tracking-[0.1em] text-muted-foreground">
                 Hasil konversi
               </p>
-              <p className="mt-1 break-words font-serif text-xl font-black tabular-nums tracking-tight text-foreground sm:text-2xl">
+              <p className="mt-1 break-words font-sans text-xl font-extrabold tabular-nums tracking-tight text-foreground sm:text-2xl">
                 {converted !== null && targetCurrency
                   ? formatCurrencyAmount(converted, targetCurrency.code)
                   : '—'}
               </p>
               {targetCurrency && (
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-2 text-xs tabular-nums text-muted-foreground">
                   1 USD ={' '}
                   {formatCurrencyAmount(targetCurrency.rate, targetCurrency.code)}
                 </p>
@@ -752,14 +1173,18 @@ export function MarketDashboard() {
               </div>
             </div>
 
-            {ratesError && (
-              <p
-                aria-live="polite"
-                className="mt-auto pt-4 text-xs text-muted-foreground"
-              >
-                {ratesError}
-              </p>
-            )}
+            <div className="mt-auto space-y-1 pt-4 text-[0.625rem] leading-relaxed text-muted-foreground">
+              {ratesUpdatedLabel && (
+                <p className="tabular-nums">
+                  Kurs diperbarui {ratesUpdatedLabel} · Sumber: ExchangeRate API
+                </p>
+              )}
+              {ratesError && (
+                <p aria-live="polite" className="text-xs">
+                  {ratesError}
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </div>
