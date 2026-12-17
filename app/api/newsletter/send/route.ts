@@ -12,6 +12,7 @@ import {
   checkEditionSchedule,
   createNewsletterToken,
   editionFromCronSchedule,
+  isNewsletterTokenConfigured,
   getWibDateKey,
   getWibParts,
   NEWSLETTER_SCHEDULES,
@@ -626,6 +627,13 @@ async function handle(request: Request) {
     `[newsletter/send] mulai: edition=${targetEdition ?? 'all'}${isPreview ? ' mode=preview' : ''}`,
   );
 
+  if (!isPreview && !isNewsletterTokenConfigured()) {
+    console.error(
+      '[newsletter/send] NEWSLETTER_TOKEN_SECRET belum dikonfigurasi; pengiriman dibatalkan.',
+    );
+    return fail('unavailable', 503);
+  }
+
   const poolResult = await loadArticlePool();
   const pool = poolResult.articles;
   console.log(
@@ -785,9 +793,14 @@ async function handle(request: Request) {
         email,
         ttlMs: UNSUBSCRIBE_LINK_TTL_MS,
       });
-      const unsubscribeUrl = unsubscribeToken
-        ? `${SITE_URL}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`
-        : undefined;
+      if (!unsubscribeToken) {
+        skipped += 1;
+        console.warn(
+          `[newsletter/send] token unsubscribe gagal dibuat untuk ${maskEmail(email)}; dilewati.`,
+        );
+        continue;
+      }
+      const unsubscribeUrl = `${SITE_URL}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
       const html = buildDigestHtml(
         articles,
         subscriberEdition,

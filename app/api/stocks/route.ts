@@ -1,5 +1,6 @@
 import YahooFinance from 'yahoo-finance2';
 import { NextResponse } from 'next/server';
+import { createRateLimiter, getClientKey } from '@/lib/newsletter';
 
 /**
  * GET /api/stocks?market=nasional|internasional
@@ -15,6 +16,7 @@ import { NextResponse } from 'next/server';
 export const revalidate = 300;
 
 const STOCK_REVALIDATE = 300;
+const limiter = createRateLimiter({ max: 60, windowMs: 60_000 });
 const HISTORY_DAYS = 30;
 
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
@@ -175,6 +177,14 @@ async function loadMarket(market: MarketSlug): Promise<MarketStock[]> {
 }
 
 export async function GET(request: Request) {
+  const retryAfter = limiter.consume(getClientKey(request));
+  if (retryAfter > 0) {
+    return NextResponse.json(
+      { status: 'error', message: 'Terlalu banyak permintaan. Coba lagi nanti.' },
+      { status: 429, headers: { 'Retry-After': String(retryAfter) } },
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const requested = (searchParams.get('market') ?? 'nasional').toLowerCase();
 

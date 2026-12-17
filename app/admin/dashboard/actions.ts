@@ -24,7 +24,6 @@ const MIME_EXTENSIONS: Record<string, string> = {
   'image/webp': 'webp',
   'image/gif': 'gif',
   'image/avif': 'avif',
-  'image/svg+xml': 'svg',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
   'video/quicktime': 'mov',
@@ -50,7 +49,13 @@ interface ArticleInput {
 }
 
 function isSupportedMedia(type: string): boolean {
-  return type.startsWith('image/') || type.startsWith('video/');
+  // Hanya tipe yang ada di MIME_EXTENSIONS yang diizinkan. Ini menolak
+  // image/svg+xml dan tipe lain yang tidak ada di daftar, meskipun browser
+  // mengirimnya sebagai image/* atau video/*.
+  return Object.prototype.hasOwnProperty.call(
+    MIME_EXTENSIONS,
+    type.toLowerCase(),
+  );
 }
 
 function extensionFor(type: string): string {
@@ -105,13 +110,62 @@ function validateArticleInput(input: ArticleInput): string | null {
   return null;
 }
 
-function validateMedia(file: File): string | null {
+function hasValidSignature(type: string, header: Uint8Array): boolean {
+  const startsWith = (offset: number, bytes: number[]): boolean =>
+    bytes.every((byte, index) => header[offset + index] === byte);
+  const ascii = (offset: number, length: number): string =>
+    String.fromCharCode(...header.slice(offset, offset + length));
+
+  switch (type) {
+    case 'image/jpeg':
+      return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+    case 'image/png':
+      return startsWith(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    case 'image/gif':
+      return ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a';
+    case 'image/webp':
+      return (
+        ascii(0, 4) === 'RIFF' &&
+        ascii(8, 4) === 'WEBP' &&
+        header.length >= 12
+      );
+    case 'image/avif':
+      return (
+        ascii(4, 4) === 'ftyp' &&
+        (ascii(8, 4) === 'avif' ||
+          ascii(8, 4) === 'avis' ||
+          ascii(12, 4) === 'avif' ||
+          ascii(12, 4) === 'avis')
+      );
+    case 'video/mp4':
+    case 'video/quicktime':
+      return ascii(4, 4) === 'ftyp';
+    case 'video/webm':
+    case 'video/x-matroska':
+      return startsWith(0, [0x1a, 0x45, 0xdf, 0xa3]);
+    case 'video/ogg':
+      return ascii(0, 4) === 'OggS';
+    default:
+      return false;
+  }
+}
+
+async function validateMedia(file: File): Promise<string | null> {
   if (!isSupportedMedia(file.type)) {
     return 'Format file harus gambar atau video.';
   }
 
   if (file.size > MAX_FILE_SIZE) {
     return 'Ukuran file maksimal 5 MB.';
+  }
+
+  // Baca hanya awal file agar upload normal tidak terbebani.
+  const header = new Uint8Array(
+    await file.slice(0, 64).arrayBuffer(),
+  );
+
+  if (!hasValidSignature(file.type.toLowerCase(), header)) {
+    return 'Isi file tidak sesuai dengan format yang dipilih.';
   }
 
   return null;
@@ -175,7 +229,7 @@ async function uploadMedia(
     return {
       error: bucketMissing
         ? 'Bucket article-images belum tersedia. Buat bucket tersebut terlebih dahulu.'
-        : `Gagal mengunggah thumbnail: ${uploadError.message}`,
+        : 'Gagal mengunggah thumbnail. Silakan coba lagi.',
     };
   }
 
@@ -209,7 +263,7 @@ export async function createArticleAction(
     return { success: false, error: 'Thumbnail wajib diunggah.' };
   }
 
-  const mediaError = validateMedia(input.thumbnail);
+  const mediaError = await validateMedia(input.thumbnail);
 
   if (mediaError) {
     return { success: false, error: mediaError };
@@ -284,7 +338,7 @@ export async function createArticleAction(
 
     return {
       success: false,
-      error: `Gagal menyimpan berita: ${insertError.message}`,
+      error: 'Gagal menyimpan berita. Silakan coba lagi.',
     };
   }
 
@@ -319,7 +373,7 @@ export async function updateArticleAction(
   }
 
   if (input.thumbnail) {
-    const mediaError = validateMedia(input.thumbnail);
+    const mediaError = await validateMedia(input.thumbnail);
 
     if (mediaError) {
       return { success: false, error: mediaError };
@@ -399,7 +453,7 @@ export async function updateArticleAction(
     console.error('[update-article] update failed:', updateError.message);
     return {
       success: false,
-      error: `Gagal menyimpan perubahan: ${updateError.message}`,
+      error: 'Gagal menyimpan perubahan. Silakan coba lagi.',
     };
   }
 
@@ -463,7 +517,7 @@ export async function deleteArticleAction(
     console.error('[delete-article] delete failed:', deleteError.message);
     return {
       success: false,
-      error: `Gagal menghapus berita: ${deleteError.message}`,
+      error: 'Gagal menghapus berita. Silakan coba lagi.',
     };
   }
 

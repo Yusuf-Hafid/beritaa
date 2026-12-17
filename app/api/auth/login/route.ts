@@ -38,13 +38,32 @@ type AttemptWindow = { count: number; resetAt: number };
  */
 const attempts = new Map<string, AttemptWindow>();
 
-function getClientKey(request: Request): string {
-  // The first x-forwarded-for hop is the one written by the proxy in front of
-  // the app; x-real-ip is the fallback some hosts use instead.
-  const forwarded = request.headers.get('x-forwarded-for');
-  const firstHop = forwarded?.split(',')[0]?.trim();
+function isIpAddress(value: string): boolean {
+  return /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]{2,39})$/.test(value);
+}
 
-  return firstHop || request.headers.get('x-real-ip')?.trim() || 'unknown';
+function getClientKey(request: Request): string {
+  // Trust the rightmost hop of X-Forwarded-For (appended by the trusted
+  // proxy). Leftmost hops are client controlled and must not drive the limit.
+  const forwarded = request.headers.get('x-forwarded-for');
+  const hops = forwarded
+    ? forwarded
+        .split(',')
+        .map((hop) => hop.trim())
+        .filter(Boolean)
+    : [];
+  const forwardedCandidate = hops.length > 0 ? hops[hops.length - 1] : '';
+
+  if (forwardedCandidate && isIpAddress(forwardedCandidate)) {
+    return forwardedCandidate;
+  }
+
+  const realIp = request.headers.get('x-real-ip')?.trim() ?? '';
+  if (realIp && isIpAddress(realIp)) {
+    return realIp;
+  }
+
+  return 'unknown';
 }
 
 /** Seconds the client has to wait, or 0 when it may try again now. */
@@ -155,19 +174,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // [FORENSIK] Mode log penuh (diminta eksplisit). Nilai ini setara password
-  // asli, jadi hanya untuk debugging lokal.
-  console.log('BACKEND - Hash diterima:', credentials.passwordHash);
-  console.log(
-    'BACKEND - Metadata:',
-    '| panjang:',
-    credentials.passwordHash.length,
-    '| hex64:',
-    PASSWORD_HASH_PATTERN.test(credentials.passwordHash),
-    '| username:',
-    JSON.stringify(credentials.username)
-  );
-
   if (credentials.username.length > 64) {
     recordFailure(clientKey, now);
 
@@ -213,27 +219,14 @@ export async function POST(request: Request) {
       admin.password_hash.length !== 60
     ) {
       console.error(
-        '[admin-login] password_hash tidak valid: panjang ' +
-          admin.password_hash.length +
-          ' karakter, seharusnya 60. Perbaiki kolom password_hash di tabel admins.'
+        '[admin-login] password_hash tidak valid: seharusnya 60 karakter. Perbaiki kolom password_hash di tabel admins.',
       );
     }
-
-    // [FORENSIK] Mode log penuh. Guard tetap ada supaya akses properti tidak
-    // melempar TypeError ketika baris admin tidak ditemukan.
-    console.log(
-      'BACKEND - Hash dari Supabase:',
-      admin && typeof admin.password_hash === 'string'
-        ? admin.password_hash
-        : `tidak ada (admin: ${admin ? 'hash bukan string' : 'NULL - username tidak cocok'})`
-    );
 
     const passwordMatches =
       admin && typeof admin.password_hash === 'string'
         ? await verifyPassword(credentials.passwordHash, admin.password_hash)
         : false;
-
-    console.log('BACKEND - Hasil Bcrypt Compare:', passwordMatches);
 
     if (!admin || !passwordMatches) {
       recordFailure(clientKey, now);

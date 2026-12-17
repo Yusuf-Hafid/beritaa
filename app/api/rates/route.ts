@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { createRateLimiter, getClientKey } from '@/lib/newsletter';
 
 /**
  * GET /api/rates
@@ -9,6 +10,8 @@ import { NextResponse } from 'next/server';
  */
 
 export const revalidate = 1800;
+
+const limiter = createRateLimiter({ max: 60, windowMs: 60_000 });
 
 const EXCHANGE_API = 'https://v6.exchangerate-api.com/v6';
 const RATES_REVALIDATE = 1800;
@@ -39,7 +42,14 @@ function currencyName(code: string): string {
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const retryAfter = limiter.consume(getClientKey(request));
+  if (retryAfter > 0) {
+    return NextResponse.json(
+      { status: 'error', message: 'Terlalu banyak permintaan. Coba lagi nanti.' },
+      { status: 429, headers: { 'Retry-After': String(retryAfter) } },
+    );
+  }
   const key = process.env.EXCHANGE_API_KEY?.trim();
 
   if (!key) {

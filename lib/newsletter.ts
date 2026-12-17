@@ -246,10 +246,35 @@ export function createRateLimiter(options: {
   };
 }
 
+function isIpAddress(value: string): boolean {
+  // Accept IPv4 or a (loose) IPv6 literal; reject anything that is not a
+  // bare address so a spoofed host name cannot be used as a rate-limit key.
+  return /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]{2,39})$/.test(value);
+}
+
 export function getClientKey(request: Request): string {
+  // Trust the rightmost hop of X-Forwarded-For: that is the entry appended by
+  // the trusted proxy in front of the app. The leftmost hops are client
+  // controlled and must not be used as the rate-limit key.
   const forwarded = request.headers.get('x-forwarded-for');
-  const firstHop = forwarded?.split(',')[0]?.trim();
-  return firstHop || request.headers.get('x-real-ip')?.trim() || 'unknown';
+  const hops = forwarded
+    ? forwarded
+        .split(',')
+        .map((hop) => hop.trim())
+        .filter(Boolean)
+    : [];
+  const forwardedCandidate = hops.length > 0 ? hops[hops.length - 1] : '';
+
+  if (forwardedCandidate && isIpAddress(forwardedCandidate)) {
+    return forwardedCandidate;
+  }
+
+  const realIp = request.headers.get('x-real-ip')?.trim() ?? '';
+  if (realIp && isIpAddress(realIp)) {
+    return realIp;
+  }
+
+  return 'unknown';
 }
 
 export type NewsletterTokenPurpose = 'subscribe' | 'unsubscribe';
@@ -269,10 +294,7 @@ const UNSUBSCRIBE_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 export const UNSUBSCRIBE_LINK_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 function getTokenSecret(): string | null {
-  const secret =
-    process.env.NEWSLETTER_TOKEN_SECRET?.trim() ||
-    process.env.ADMIN_JWT_SECRET?.trim() ||
-    process.env.CRON_SECRET?.trim();
+  const secret = process.env.NEWSLETTER_TOKEN_SECRET?.trim();
   return secret && secret.length >= 16 ? secret : null;
 }
 
@@ -390,18 +412,9 @@ export function getSiteOrigin(request: Request): string {
     }
   }
 
-  const proto =
-    request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
-  const host =
-    request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
-    request.headers.get('host')?.trim();
-  if (host) {
-    try {
-      return new URL(`${proto}://${host}`).origin;
-    } catch {
-      // jatuh ke origin request
-    }
-  }
+  // Do not trust client-controlled forwarded headers: they can be spoofed to
+  // redirect confirmation links. Prefer the request URL origin, which reflects
+  // the origin actually reached.
   try {
     return new URL(request.url).origin;
   } catch {

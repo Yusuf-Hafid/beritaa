@@ -30,7 +30,14 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const category = searchParams.get('category');
-  const q = searchParams.get('q')?.trim() || undefined;
+  const rawQuery = searchParams.get('q')?.trim() || '';
+  if (rawQuery.length > 200) {
+    return NextResponse.json(
+      { status: 'error', message: 'Kata kunci pencarian terlalu panjang.' },
+      { status: 400 },
+    );
+  }
+  const q = rawQuery || undefined;
   const requestedLang = searchParams.get('lang') ?? DEFAULT_LANGUAGE;
   const lang = isSupportedLanguage(requestedLang)
     ? requestedLang
