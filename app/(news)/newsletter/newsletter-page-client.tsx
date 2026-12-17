@@ -106,9 +106,8 @@ export function NewsletterPageClient({
             items={[{ label: t('Newsletter') }]}
             currentClassName="text-muted-foreground"
           />
-          <div className="relative pb-10 pt-2">
-            <p className="eyebrow text-white/70">{t('Surat dari Redaksi')}</p>
-            <h1 className="mt-2 font-serif text-display font-black tracking-tight text-white">
+          <div className="relative pb-8 pt-1">
+            <h1 className="font-serif text-display font-black tracking-tight text-white">
               {t('Newsletter')}
             </h1>
             <p className="mt-3 max-w-2xl text-base leading-relaxed text-white/80">
@@ -188,7 +187,7 @@ export function NewsletterPageClient({
                 id="batal-title"
                 className="font-serif text-h2 font-black tracking-tight text-foreground"
               >
-                {t('Batalkan langganan')}
+                {t('Batalkan newsletter')}
               </h2>
             </div>
 
@@ -203,10 +202,32 @@ export function NewsletterPageClient({
           </div>
 
           {/* Editions */}
-          <aside aria-labelledby="edisi-title">
+          <aside aria-labelledby="jadwal-title">
+            <h2
+              id="jadwal-title"
+              className="font-serif text-xl font-bold text-foreground"
+            >
+              {t('Jadwal pengiriman edisi')}
+            </h2>
+            <div className="mt-4 rounded-lg border border-border bg-muted/40 p-3.5 text-xs leading-relaxed text-muted-foreground">
+              <p className="flex items-start gap-1.5">
+                <Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" aria-hidden />
+                <span>
+                  {t('Jadwal pengiriman semua edisi berpatokan pada WIB (UTC+7).')}
+                  <span className="mt-1 block">
+                    <strong className="font-semibold text-foreground">{t('Indonesia:')}</strong>{' '}
+                    {t('WIB (UTC+7) sesuai jam terbit, WITA (UTC+8) +1 jam, WIT (UTC+9) +2 jam.')}
+                  </span>
+                  <span className="mt-1 block">
+                    <strong className="font-semibold text-foreground">{t('Luar negeri:')}</strong>{' '}
+                    {t('waktu terima di kotak masuk mengikuti konversi zona waktu setempat/perangkat masing-masing dari jadwal WIB (UTC+7). Tanggal dan hari setempat bisa berbeda jika selisih zona waktu melewati pergantian hari WIB.')}
+                  </span>
+                </span>
+              </p>
+            </div>
             <h2
               id="edisi-title"
-              className="font-serif text-xl font-bold text-foreground"
+              className="mt-8 font-serif text-xl font-bold text-foreground"
             >
               {t('Edisi yang tersedia')}
             </h2>

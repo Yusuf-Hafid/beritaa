@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getAllNewsArticles, isPublishableArticle } from '@/lib/gnews';
 import type { Article } from '@/lib/types';
@@ -8,7 +9,13 @@ import {
 } from '@/utils/supabase/server';
 import { maskEmail, sendEmail } from '@/lib/mailer';
 import {
+  checkEditionSchedule,
   createNewsletterToken,
+  editionFromCronSchedule,
+  getWibDateKey,
+  getWibParts,
+  NEWSLETTER_SCHEDULES,
+  SCHEDULE_GRACE_MINUTES,
   UNSUBSCRIBE_LINK_TTL_MS,
 } from '@/lib/newsletter';
 
@@ -17,7 +24,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 const SITE_URL = 'https://kabarloka.vercel.app';
-const DIGEST_SIZE = 8;
+const WEEKLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_PARAGRAPH_CHARS = 320;
 
 type Edition = 'harian' | 'ekonomi' | 'mingguan';
@@ -29,6 +36,21 @@ const EDITION_ALIASES: Record<string, Edition> = {
   economy: 'ekonomi',
   mingguan: 'mingguan',
   weekly: 'mingguan',
+};
+
+const EDITION_ARTICLE_LIMIT: Record<Edition, number> = {
+  harian: 10,
+  ekonomi: 8,
+  mingguan: 1,
+};
+
+const EDITION_INTRO: Record<Edition, string> = {
+  harian:
+    'Berikut berita paling penting hari ini. Setiap ringkasan disajikan singkat dan utuh di dalam email ini.',
+  ekonomi:
+    'Berikut berita ekonomi dan pasar pilihan untuk Anda, disajikan lengkap di dalam email ini.',
+  mingguan:
+    'Satu tulisan panjang dari meja redaksi untuk Anda, disajikan utuh di dalam email ini.',
 };
 
 const EDITION_META: Record<Edition, { subject: string; heading: string }> = {
@@ -81,11 +103,11 @@ function categoryName(slug: string): string {
   return categories.find((c) => c.slug === slug)?.name ?? slug;
 }
 
-function isAuthorized(request: Request): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return true;
+function isAuthorized(request: Request, secret: string): boolean {
   const auth = request.headers.get('authorization') ?? '';
-  return auth === `Bearer ${secret}`;
+  const a = Buffer.from(auth, 'utf8');
+  const b = Buffer.from(`Bearer ${secret}`, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function fail(code: string, status: number) {
@@ -104,25 +126,16 @@ function normalizeEditionList(editions: unknown): string[] {
   return result;
 }
 
-/** Kategori yang relevan berdasarkan edisi yang dipilih pelanggan. */
-function categoriesForEditions(editions: unknown): Set<string> | null {
-  const list = normalizeEditionList(editions);
-  if (list.some((e) => e === 'harian' || e === 'mingguan')) return null;
-  const cats = new Set<string>();
-  if (list.includes('ekonomi')) cats.add('ekonomi');
-  return cats.size > 0 ? cats : null;
-}
-
-function metaForSubscriber(
+function resolveEditionForSubscriber(
   editions: unknown,
   targetEdition: Edition | null,
-): { subject: string; heading: string } {
-  if (targetEdition) return EDITION_META[targetEdition];
+): Edition {
+  if (targetEdition) return targetEdition;
   const list = normalizeEditionList(editions);
-  if (list.includes('harian')) return EDITION_META.harian;
-  if (list.includes('ekonomi')) return EDITION_META.ekonomi;
-  if (list.includes('mingguan')) return EDITION_META.mingguan;
-  return EDITION_META.harian;
+  if (list.includes('harian')) return 'harian';
+  if (list.includes('ekonomi')) return 'ekonomi';
+  if (list.includes('mingguan')) return 'mingguan';
+  return 'harian';
 }
 
 async function loadArticlePool(): Promise<{
@@ -147,25 +160,57 @@ function publishedTime(article: Article): number {
   return Number.isFinite(time) ? time : 0;
 }
 
-function pickArticles(pool: Article[], editions: unknown): Article[] {
-  const cats = categoriesForEditions(editions);
-  const filtered = cats === null ? pool : pool.filter((a) => cats.has(a.category));
+function pickArticles(pool: Article[], edition: Edition): Article[] {
+  const filtered =
+    edition === 'ekonomi'
+      ? pool.filter((a) => a.category === 'ekonomi')
+      : pool;
   const sorted = [...filtered].sort(
     (a, b) => publishedTime(b) - publishedTime(a),
   );
   const seen = new Set<string>();
-  const result: Article[] = [];
+  const unique: Article[] = [];
   for (const article of sorted) {
     if (seen.has(article.slug)) continue;
     seen.add(article.slug);
-    result.push(article);
-    if (result.length >= DIGEST_SIZE) break;
+    unique.push(article);
   }
-  return result;
-}
 
-function articleUrl(article: Article): string {
-  return `${SITE_URL}/artikel/${encodeURIComponent(article.slug)}`;
+  if (edition === 'mingguan') {
+    // Analisis Mingguan: satu tulisan panjang dari meja redaksi. Utamakan
+    // artikel mendalam (isi utuh terpanjang) dalam sepekan terakhir.
+    const weekAgo = Date.now() - WEEKLY_WINDOW_MS;
+    const recent = unique.filter((a) => publishedTime(a) >= weekAgo);
+    const pool7 = recent.length > 0 ? recent : unique;
+    const depthPattern =
+      /(analisis|mendalam|wawancara|riset|laporan|investigasi|tinjauan|kajian|prospek|data)/i;
+    const inDepth = pool7.filter((a) => depthPattern.test(a.title + ' ' + a.excerpt));
+    const candidates = inDepth.length > 0 ? inDepth : pool7;
+    let best: Article | null = null;
+    let bestScore = -1;
+    for (const article of candidates) {
+      let score = 0;
+      for (const block of getFullArticleBlocks(article)) {
+        score += block.text.length;
+      }
+      if (score > bestScore) {
+        best = article;
+        bestScore = score;
+      }
+    }
+    return best ? [best] : [];
+  }
+
+  if (edition === 'harian') {
+    // Ringkasan Harian: sepuluh berita paling penting (breaking, unggulan, terbaru).
+    unique.sort((a, b) => {
+      if (a.isBreaking !== b.isBreaking) return a.isBreaking ? -1 : 1;
+      if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
+      return publishedTime(b) - publishedTime(a);
+    });
+  }
+
+  return unique.slice(0, EDITION_ARTICLE_LIMIT[edition]);
 }
 
 function formatArticleDate(value: string): string {
@@ -240,65 +285,114 @@ function getDigestParagraphs(article: Article): string[] {
   return fallback ? [trimParagraph(fallback, MAX_PARAGRAPH_CHARS)] : [];
 }
 
+interface FullArticleBlock {
+  type: 'paragraph' | 'heading' | 'quote';
+  text: string;
+}
+
+/** Semua blok teks artikel tanpa dipotong, untuk edisi yang dikirim utuh. */
+function getFullArticleBlocks(article: Article): FullArticleBlock[] {
+  const seen = new Set<string>();
+  const blocks: FullArticleBlock[] = [];
+  for (const block of article.content) {
+    if (
+      block.type !== 'paragraph' &&
+      block.type !== 'heading' &&
+      block.type !== 'quote'
+    ) {
+      continue;
+    }
+    const text = cleanParagraph(block.text ?? '');
+    if (!text) continue;
+    const key = normalizeText(text);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    blocks.push({ type: block.type, text });
+  }
+  if (blocks.length > 0) return blocks;
+  const fallback = cleanParagraph(article.excerpt ?? '');
+  return fallback ? [{ type: 'paragraph', text: fallback }] : [];
+}
+
+function renderFullBlock(block: FullArticleBlock): string {
+  const text = escapeHtml(block.text);
+  if (block.type === 'heading') {
+    return (
+      '<h4 class="email-heading" style="margin:18px 0 8px;font-size:15px;line-height:1.45;font-weight:700;color:#1a1a1a;">' +
+      text +
+      '</h4>'
+    );
+  }
+  if (block.type === 'quote') {
+    return (
+      '<blockquote style="margin:12px 0;padding:8px 14px;border-left:3px solid #1046A8;color:#374151;font-size:14px;line-height:1.65;font-style:italic;">' +
+      text +
+      '</blockquote>'
+    );
+  }
+  return (
+    '<p class="email-text" style="margin:0 0 10px;font-size:14px;line-height:1.65;color:#3a3a3a;">' +
+    text +
+    '</p>'
+  );
+}
+
 function safeImageUrl(value: string | undefined): string | null {
   if (!value) return null;
   const trimmed = value.trim();
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
-function buildArticleHtml(article: Article): string {
-  const url = escapeHtml(articleUrl(article));
+function buildArticleHtml(article: Article, edition: Edition): string {
   const metaLine = articleMetaLine(article);
   const thumbnail = safeImageUrl(article.thumbnailUrl);
-  const paragraphs = getDigestParagraphs(article);
-  const paragraphHtml = paragraphs
-    .map(
-      (paragraph) =>
-        '<p class="email-text" style="margin:0 0 10px;font-size:14px;line-height:1.65;color:#3a3a3a;">' +
-        escapeHtml(paragraph) +
-        '</p>',
-    )
-    .join('');
+  const fullContent = edition !== 'harian';
 
-  const thumbHtml = thumbnail
-    ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">' +
-      '<tr><td>' +
-      '<a href="' +
-      url +
-      '" style="text-decoration:none;">' +
+  const bodyHtml = fullContent
+    ? getFullArticleBlocks(article).map(renderFullBlock).join('')
+    : getDigestParagraphs(article)
+        .map(
+          (paragraph) =>
+            '<p class="email-text" style="margin:0 0 10px;font-size:14px;line-height:1.65;color:#3a3a3a;">' +
+            escapeHtml(paragraph) +
+            '</p>',
+        )
+        .join('');
+
+  let thumbHtml = '';
+  if (thumbnail) {
+    const img =
       '<img src="' +
       escapeHtml(thumbnail) +
       '" alt="' +
       escapeHtml(article.title) +
-      '" width="548" style="display:block;width:100%;max-width:548px;height:auto;border:0;border-radius:6px;" />' +
-      '</a>' +
-      '</td></tr></table>'
-    : '';
+      '" width="548" style="display:block;width:100%;max-width:548px;height:auto;border:0;border-radius:6px;" />';
+    thumbHtml =
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">' +
+      '<tr><td>' +
+      img +
+      '</td></tr></table>';
+  }
+
+  const titleHtml =
+    '<h3 class="email-title" style="margin:0 0 8px;font-size:17px;line-height:1.4;font-weight:700;color:#1a1a1a;">' +
+    escapeHtml(article.title) +
+    '</h3>';
 
   return (
     '<tr><td class="email-pad" style="padding:0 26px;">' +
     '<div class="email-divider" style="border-bottom:1px solid #e5e7eb;padding:0 0 22px;margin:0 0 22px;">' +
-    '<p class="email-category" style="margin:0 0 5px;font-size:11px;line-height:1.4;color:#c0392b;text-transform:uppercase;font-weight:700;letter-spacing:.06em;">' +
+    '<p class="email-category" style="margin:0 0 5px;font-size:11px;line-height:1.4;color:#1046A8;text-transform:uppercase;font-weight:700;letter-spacing:.06em;">' +
     escapeHtml(categoryName(article.category)) +
     '</p>' +
-    '<h3 class="email-title" style="margin:0 0 8px;font-size:17px;line-height:1.4;font-weight:700;">' +
-    '<a class="email-title" href="' +
-    url +
-    '" style="color:#1a1a1a;text-decoration:none;">' +
-    escapeHtml(article.title) +
-    '</a></h3>' +
+    titleHtml +
     (metaLine
       ? '<p class="email-muted" style="margin:0 0 12px;font-size:12px;line-height:1.5;color:#6b7280;">' +
         escapeHtml(metaLine) +
         '</p>'
       : '') +
     thumbHtml +
-    paragraphHtml +
-    '<p style="margin:12px 0 0;font-size:13px;line-height:1.5;">' +
-    '<a class="email-link" href="' +
-    url +
-    '" style="color:#c0392b;font-weight:600;text-decoration:none;">Baca selengkapnya di KABARLOKA &rarr;</a>' +
-    '</p>' +
+    bodyHtml +
     '</div>' +
     '</td></tr>'
   );
@@ -306,16 +400,20 @@ function buildArticleHtml(article: Article): string {
 
 function buildDigestHtml(
   articles: Article[],
-  heading: string = 'Ringkasan Berita Hari Ini',
+  edition: Edition,
+  heading: string,
   unsubscribeUrl?: string,
 ): string {
   const issueDate = ISSUE_DATE_FORMAT.format(new Date());
   const list =
     articles.length > 0
-      ? articles.map(buildArticleHtml).join('')
+      ? articles
+          .map((article) => buildArticleHtml(article, edition))
+          .join('')
       : '<tr><td class="email-pad" style="padding:0 26px 22px;">' +
         '<p class="email-text" style="margin:0;font-size:14px;line-height:1.65;color:#3a3a3a;">Belum ada artikel yang layak ditampilkan saat ini.</p>' +
         '</td></tr>';
+  const intro = EDITION_INTRO[edition];
 
   return (
     '<!DOCTYPE html>' +
@@ -341,15 +439,16 @@ function buildDigestHtml(
     '@media (prefers-color-scheme:dark){' +
     'body,.email-bg{background-color:#0f1115 !important;}' +
     '.email-card{background-color:#181b21 !important;}' +
-    '.email-header{background-color:#8f2a1f !important;}' +
+    '.email-header{background-color:#0b2f6b !important;}' +
     '.email-footer{background-color:#12151a !important;}' +
     '.email-text{color:#e6e8ec !important;}' +
     '.email-muted{color:#a1a7b3 !important;}' +
     '.email-title,.email-title a{color:#f5f6f8 !important;}' +
+    '.email-heading{color:#f5f6f8 !important;}' +
     '.email-divider{border-color:#2a2f38 !important;}' +
-    '.email-category{color:#f0857a !important;}' +
-    '.email-link{color:#f0857a !important;}' +
-    '.email-btn{background-color:#c0392b !important;color:#ffffff !important;}' +
+    '.email-category{color:#8ab4ff !important;}' +
+    '.email-link{color:#8ab4ff !important;}' +
+    '.email-btn{background-color:#1046A8 !important;color:#ffffff !important;}' +
     '.email-footer-text{color:#a1a7b3 !important;}' +
     '}' +
     '</style>' +
@@ -358,7 +457,7 @@ function buildDigestHtml(
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-bg" style="background-color:#f4f4f5;padding:24px 0;">' +
     '<tr><td align="center" style="padding:0 12px;">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="email-card email-container" style="width:600px;max-width:600px;background-color:#ffffff;border-radius:10px;overflow:hidden;">' +
-    '<tr><td class="email-header" style="background-color:#c0392b;padding:22px 26px;color:#ffffff;">' +
+    '<tr><td class="email-header" style="background-color:#1046A8;padding:22px 26px;color:#ffffff;">' +
     '<h1 class="email-brand" style="margin:0;font-size:24px;line-height:1.2;font-weight:700;letter-spacing:.02em;color:#ffffff;">KABARLOKA</h1>' +
     '<p style="margin:4px 0 0;font-size:13px;line-height:1.4;color:#ffffff;opacity:.92;">' +
     escapeHtml(heading) +
@@ -369,17 +468,10 @@ function buildDigestHtml(
     escapeHtml(issueDate) +
     '</p>' +
     '<p class="email-text" style="margin:0;font-size:15px;line-height:1.65;color:#333333;">' +
-    'Berikut pilihan berita terbaru untuk Anda. Setiap ringkasan ditulis singkat agar bisa dibaca langsung dari email.' +
+    intro +
     '</p>' +
     '</td></tr>' +
     list +
-    '<tr><td class="email-pad" style="padding:0 26px 26px;">' +
-    '<p style="margin:0;">' +
-    '<a class="email-btn" href="' +
-    SITE_URL +
-    '" style="display:inline-block;background-color:#c0392b;color:#ffffff;padding:11px 20px;border-radius:6px;text-decoration:none;font-size:14px;font-weight:600;">Buka KABARLOKA</a>' +
-    '</p>' +
-    '</td></tr>' +
     '<tr><td class="email-footer" style="padding:16px 26px;background-color:#f4f4f5;">' +
     '<p class="email-footer-text" style="margin:0;color:#6b7280;font-size:12px;line-height:1.5;">' +
     'Anda menerima email ini karena berlangganan newsletter KABARLOKA. ' +
@@ -387,7 +479,7 @@ function buildDigestHtml(
     (unsubscribeUrl
       ? '<br /><a class="email-link" href="' +
         escapeHtml(unsubscribeUrl) +
-        '" style="color:#c0392b;text-decoration:underline;">Batalkan langganan</a>'
+        '" style="color:#1046A8;text-decoration:underline;">Batalkan newsletter</a>'
       : '') +
     '</p>' +
     '</td></tr>' +
@@ -399,7 +491,8 @@ function buildDigestHtml(
 
 function buildDigestText(
   articles: Article[],
-  heading: string = 'Ringkasan Berita Hari Ini',
+  edition: Edition,
+  heading: string,
   unsubscribeUrl?: string,
 ): string {
   const lines: string[] = [
@@ -407,7 +500,7 @@ function buildDigestText(
     heading,
     ISSUE_DATE_FORMAT.format(new Date()),
     '',
-    'Berikut pilihan berita terbaru untuk Anda.',
+    EDITION_INTRO[edition],
     '',
   ];
 
@@ -420,36 +513,53 @@ function buildDigestText(
     const metaLine = articleMetaLine(article);
     if (metaLine) lines.push(metaLine);
     lines.push('');
-    for (const paragraph of getDigestParagraphs(article)) {
-      lines.push(paragraph, '');
+    if (edition !== 'harian') {
+      for (const block of getFullArticleBlocks(article)) {
+        lines.push(block.text, '');
+      }
+    } else {
+      for (const paragraph of getDigestParagraphs(article)) {
+        lines.push(paragraph, '');
+      }
     }
-    lines.push(`Baca selengkapnya: ${articleUrl(article)}`, '', '---', '');
+    lines.push('---', '');
   }
 
-  lines.push(`Buka KABARLOKA: ${SITE_URL}`);
   lines.push(
     'Anda menerima email ini karena berlangganan newsletter KABARLOKA. Kami tidak membagikan alamat email Anda ke pihak ketiga.',
   );
   if (unsubscribeUrl) {
-    lines.push(`Batalkan langganan: ${unsubscribeUrl}`);
+    lines.push(`Batalkan newsletter: ${unsubscribeUrl}`);
   }
   return lines.join('\n');
 }
 
 async function handle(request: Request) {
-  const cronSecretSet = Boolean(process.env.CRON_SECRET?.trim());
-  const authorized = isAuthorized(request);
-  console.log(
-    `[newsletter/send] auth: CRON_SECRET=${cronSecretSet ? 'set' : 'missing'} result=${authorized ? 'authorized' : 'unauthorized'}`,
-  );
-  if (!authorized) {
-    return fail('unauthorized', 401);
-  }
-
   const url = new URL(request.url);
   const rawEdition = url.searchParams.get('edition');
   const previewParam = url.searchParams.get('preview');
   const isPreview = previewParam === '1' || previewParam === 'true';
+
+  const cronSecret = process.env.CRON_SECRET?.trim() || '';
+  const authorized = cronSecret ? isAuthorized(request, cronSecret) : false;
+  console.log(
+    `[newsletter/send] auth: CRON_SECRET=${cronSecret ? 'set' : 'missing'} result=${authorized ? 'authorized' : 'unauthorized'}`,
+  );
+  if (!authorized && !(isPreview && !cronSecret)) {
+    return cronSecret
+      ? fail('unauthorized', 401)
+      : fail('cron_secret_missing', 503);
+  }
+
+  const cronSchedule =
+    request.headers.get('x-vercel-cron-schedule')?.trim() || '';
+  const isCronRequest =
+    Boolean(cronSchedule) ||
+    /vercel-cron/i.test(request.headers.get('user-agent') ?? '');
+  const scheduledParam = url.searchParams.get('scheduled');
+  const isExternalScheduled =
+    scheduledParam === '1' || scheduledParam === 'true';
+  const isScheduledRequest = isCronRequest || isExternalScheduled;
 
   let targetEdition: Edition | null = null;
   let isAll = true;
@@ -464,6 +574,52 @@ async function handle(request: Request) {
       targetEdition = mapped;
       isAll = false;
     }
+  } else if (cronSchedule) {
+    // Bila scheduler tidak meneruskan query string, kenali edisi dari header
+    // jadwal Vercel agar edisi tetap tepat sasaran.
+    const mapped = editionFromCronSchedule(cronSchedule);
+    if (mapped) {
+      targetEdition = mapped;
+      isAll = false;
+      console.log(
+        `[newsletter/send] edition dari x-vercel-cron-schedule="${cronSchedule}" -> ${mapped}`,
+      );
+    }
+  }
+
+  const wibNow = getWibParts();
+  console.log(
+    `[newsletter/send] jadwal: edition=${targetEdition ?? 'all'}, sekarang=${wibNow.hour
+      .toString()
+      .padStart(2, '0')}:${wibNow.minute.toString().padStart(2, '0')} WIB (hari ${wibNow.weekday})${
+      isCronRequest ? ', sumber=cron' : ''
+    }`,
+  );
+
+  if (!isPreview && isScheduledRequest && targetEdition) {
+    const schedule = NEWSLETTER_SCHEDULES[targetEdition];
+    const status = checkEditionSchedule(targetEdition, new Date());
+    if (!status.onSchedule) {
+      const detail =
+        status.reason === 'wrong_day'
+          ? `hari ini bukan ${schedule.wibDays}`
+          : status.reason === 'too_early'
+            ? `belum masuk jam ${schedule.wibTime} WIB`
+            : `lewat ${SCHEDULE_GRACE_MINUTES} menit dari jam ${schedule.wibTime} WIB`;
+      console.log(`[newsletter/send] ${targetEdition} dilewati: ${detail}.`);
+      return NextResponse.json(
+        {
+          success: true,
+          edition: targetEdition,
+          total: 0,
+          sent: 0,
+          failed: 0,
+          skipped: 0,
+          message: `Di luar jadwal edisi ${schedule.label} (${schedule.wibDays}, ${schedule.wibTime} WIB): ${detail}.`,
+        },
+        { status: 200 },
+      );
+    }
   }
 
   console.log(
@@ -476,12 +632,14 @@ async function handle(request: Request) {
     `[newsletter/send] artikel kandidat: total=${poolResult.rawCount}, layak=${pool.length}, digugurkan=${Math.max(0, poolResult.rawCount - pool.length)}`,
   );
 
-  const previewMeta = targetEdition ? EDITION_META[targetEdition] : EDITION_META.harian;
-
   if (isPreview) {
-    const previewEditions = targetEdition ? [targetEdition] : null;
-    const articles = pickArticles(pool, previewEditions);
-    const html = buildDigestHtml(articles, previewMeta.heading);
+    const previewEdition: Edition = targetEdition ?? 'harian';
+    const articles = pickArticles(pool, previewEdition);
+    const html = buildDigestHtml(
+      articles,
+      previewEdition,
+      EDITION_META[previewEdition].heading,
+    );
     console.log(
       `[newsletter/send] preview: edition=${targetEdition ?? 'all'}, artikel=${articles.length}`,
     );
@@ -558,6 +716,41 @@ async function handle(request: Request) {
     );
   }
 
+  // Deduplikasi kirim otomatis: satu edisi hanya sekali per tanggal WIB.
+  const sendDate = getWibDateKey();
+  let dedupeClaimed = false;
+  if (isScheduledRequest && targetEdition) {
+    const { error: claimError } = await supabase
+      .from('newsletter_send_log')
+      .insert({ edition: targetEdition, send_date: sendDate });
+    if (claimError) {
+      if (claimError.code === '23505') {
+        console.log(
+          `[newsletter/send] ${targetEdition} ${sendDate} sudah dikirim; duplikat dilewati.`,
+        );
+        return NextResponse.json(
+          {
+            success: true,
+            edition: targetEdition,
+            total: subscribers.length,
+            sent: 0,
+            failed: 0,
+            skipped: subscribers.length,
+            duplicate: true,
+            message: `Edisi ${targetEdition} tanggal ${sendDate} (WIB) sudah dikirim.`,
+          },
+          { status: 200 },
+        );
+      }
+      console.warn(
+        '[newsletter/send] deduplikasi dilewati (tabel newsletter_send_log belum siap):',
+        claimError.message,
+      );
+    } else {
+      dedupeClaimed = true;
+    }
+  }
+
   let sent = 0;
   let failed = 0;
   let skipped = 0;
@@ -571,17 +764,18 @@ async function handle(request: Request) {
       continue;
     }
 
-    const editionsForPick = isAll ? sub.editions : [targetEdition as string];
-    const meta = metaForSubscriber(sub.editions, targetEdition);
+    const subscriberEdition = resolveEditionForSubscriber(
+      sub.editions,
+      targetEdition,
+    );
+    const meta = EDITION_META[subscriberEdition];
 
     try {
-      const articles = pickArticles(pool, editionsForPick);
+      const articles = pickArticles(pool, subscriberEdition);
       if (articles.length === 0) {
         skipped += 1;
         console.warn(
-          `[newsletter/send] tidak ada artikel untuk ${maskEmail(email)} (editions=${
-            normalizeEditionList(editionsForPick).join(',') || 'kosong'
-          }); dilewati.`,
+          `[newsletter/send] tidak ada artikel untuk ${maskEmail(email)} (edition=${subscriberEdition}); dilewati.`,
         );
         continue;
       }
@@ -594,8 +788,18 @@ async function handle(request: Request) {
       const unsubscribeUrl = unsubscribeToken
         ? `${SITE_URL}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`
         : undefined;
-      const html = buildDigestHtml(articles, meta.heading, unsubscribeUrl);
-      const text = buildDigestText(articles, meta.heading, unsubscribeUrl);
+      const html = buildDigestHtml(
+        articles,
+        subscriberEdition,
+        meta.heading,
+        unsubscribeUrl,
+      );
+      const text = buildDigestText(
+        articles,
+        subscriberEdition,
+        meta.heading,
+        unsubscribeUrl,
+      );
       const result = await sendEmail({
         to: email,
         subject: meta.subject,
@@ -620,6 +824,29 @@ async function handle(request: Request) {
         maskEmail(email),
         message,
       );
+    }
+  }
+
+  if (dedupeClaimed && targetEdition) {
+    if (sent === 0 && failed > 0) {
+      // Semua gagal: lepas klaim agar bisa dicoba ulang.
+      await supabase
+        .from('newsletter_send_log')
+        .delete()
+        .eq('edition', targetEdition)
+        .eq('send_date', sendDate);
+    } else {
+      const { error: updateError } = await supabase
+        .from('newsletter_send_log')
+        .update({ sent, failed, finished_at: new Date().toISOString() })
+        .eq('edition', targetEdition)
+        .eq('send_date', sendDate);
+      if (updateError) {
+        console.warn(
+          '[newsletter/send] gagal memperbarui log kirim:',
+          updateError.message,
+        );
+      }
     }
   }
 

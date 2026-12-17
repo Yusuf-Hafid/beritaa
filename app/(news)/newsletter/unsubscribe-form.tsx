@@ -8,6 +8,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_request: 'Terjadi kesalahan. Coba lagi.',
   invalid_email: 'Alamat email tidak valid.',
   disposable_email: 'Gunakan alamat email aktif, bukan email sementara.',
+  undeliverable_domain: 'Domain email tidak ditemukan atau tidak dapat menerima email.',
   rate_limited: 'Terlalu banyak permintaan. Coba lagi nanti.',
   unavailable: 'Layanan newsletter belum tersedia. Coba lagi nanti.',
   server_error: 'Terjadi kesalahan. Coba lagi.',
@@ -132,7 +133,7 @@ export function UnsubscribeForm() {
               {t('Memproses...')}
             </>
           ) : (
-            t('Batalkan langganan')
+            t('Batalkan newsletter')
           )}
         </button>
         <p className="text-xs text-muted-foreground">

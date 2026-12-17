@@ -9,6 +9,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_request: 'Terjadi kesalahan. Coba lagi.',
   invalid_email: 'Alamat email tidak valid.',
   disposable_email: 'Gunakan alamat email aktif, bukan email sementara.',
+  undeliverable_domain: 'Domain email tidak ditemukan atau tidak dapat menerima email.',
   email_failed: 'Email verifikasi gagal dikirim. Coba lagi nanti.',
   unavailable: 'Layanan newsletter belum tersedia. Coba lagi nanti.',
   no_editions: 'Pilih minimal satu edisi.',
@@ -25,7 +26,7 @@ export function NewsletterForm() {
   const validateEmail = (value: string): boolean => {
     const normalized = value.trim().toLowerCase();
     const emailRegex =
-      /^(?=.{6,254}$)[^s@]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?.)+[a-z]{2,24}$/;
+      /^(?=.{6,254}$)[^\s@]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
     return emailRegex.test(normalized);
   };
 

@@ -36,6 +36,10 @@ interface SearchBarProps extends React.InputHTMLAttributes<HTMLInputElement> {
   expandOnDesktop?: boolean;
   /** Reports the focus-zoom state so the header can free room for the wider field. */
   onZoomChange?: (zoomed: boolean) => void;
+  /** Reports hover state so parent (e.g. header) can resize. */
+  onHoverChange?: (hovered: boolean) => void;
+  /** Opens the results list on hover without requiring focus/click. */
+  hoverOpen?: boolean;
   dropdownClassName?: string;
   /**
    * Id stabil untuk listbox hasil. Header dirender dua kali oleh stream
@@ -53,6 +57,8 @@ export function SearchBar({
   maxResults = 6,
   expandOnDesktop,
   onZoomChange,
+  onHoverChange,
+  hoverOpen,
   dropdownClassName,
   listboxId,
   onChange,
@@ -67,6 +73,7 @@ export function SearchBar({
   const listId = listboxId ?? generatedListId;
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -76,9 +83,62 @@ export function SearchBar({
 
   useEffect(() => setMounted(true), []);
 
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
+  const handleHoverEnter = () => {
+    clearHoverTimer();
+    onHoverChange?.(true);
+    setOpen(true);
+    // Let the user type immediately on hover without an extra click. Skip
+    // re-focusing when the field is already focused to avoid extra re-renders.
+    if (document.activeElement !== inputRef.current) {
+      inputRef.current?.focus({ preventScroll: true });
+    }
+  };
+
+  const handleHoverLeave = () => {
+    // Clear any pending timer first so a previous leave never fires late.
+    clearHoverTimer();
+    const inputFocused = document.activeElement === inputRef.current;
+    const hasQuery = query.trim().length > 0;
+    // Keep the search open while the user is actively typing, even if the
+    // pointer leaves the area.
+    if (inputFocused && hasQuery) {
+      onHoverChange?.(false);
+      return;
+    }
+    // Close immediately (no delay) so the UI returns to normal without lag.
+    if (zoomed) {
+      setZoomed(false);
+      onZoomChange?.(false);
+      inputRef.current?.blur();
+    }
+    onHoverChange?.(false);
+    setOpen(false);
+    setActiveIndex(-1);
+  };
+
+  useEffect(() => () => clearHoverTimer(), []);
+
   // If the field unmounts while zoomed (e.g. the mobile panel closes), release
   // the header state so the layout returns to normal.
   useEffect(() => () => onZoomChange?.(false), [onZoomChange]);
+
+  // Hover-to-open: show the results list while hovered, and close it again when
+  // the pointer leaves unless the field is actively focused/being typed in.
+  useEffect(() => {
+    if (hoverOpen) {
+      setOpen(true);
+    } else if (!zoomed) {
+      setOpen(false);
+      setActiveIndex(-1);
+    }
+  }, [hoverOpen, zoomed]);
 
   const keyword = normalize(query);
 
@@ -134,6 +194,8 @@ export function SearchBar({
   return (
     <div
       ref={rootRef}
+      onMouseEnter={handleHoverEnter}
+      onMouseLeave={handleHoverLeave}
       className={cn(
         'relative flex items-center',
         compact ? 'w-10' : 'w-full',

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { Resolver } from 'node:dns/promises';
 
 export type NewsletterEdition = 'harian' | 'ekonomi' | 'mingguan';
 
@@ -46,6 +47,18 @@ const DISPOSABLE_DOMAINS = new Set([
   'yopmail.net',
 ]);
 
+/** Pola domain email sekali pakai yang sering dipakai untuk spam. */
+const SPAM_DOMAIN_PATTERN =
+  /(?:^|[.-])(?:10minutemail|20minutemail|disposable|dispostable|emailondeck|fakeinbox|getnada|grr|guerrillamail|maildrop|mailinator|mailnesia|moakt|mohmal|sharklasers|tempail|temp-mail|tempmail|tempr|throwaway|trashmail|yopmail)(?:[.-]|$)/;
+
+function isDisposableDomain(domain: string): boolean {
+  const labels = domain.split('.');
+  for (let i = 0; i < labels.length - 1; i += 1) {
+    if (DISPOSABLE_DOMAINS.has(labels.slice(i).join('.'))) return true;
+  }
+  return SPAM_DOMAIN_PATTERN.test(domain);
+}
+
 export type EmailValidationResult =
   | { ok: true; email: string }
   | { ok: false; reason: 'empty' | 'format' | 'disposable' };
@@ -67,10 +80,105 @@ export function validateEmail(value: unknown): EmailValidationResult {
   if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) {
     return { ok: false, reason: 'format' };
   }
-  if (DISPOSABLE_DOMAINS.has(domain)) {
+  if (isDisposableDomain(domain)) {
     return { ok: false, reason: 'disposable' };
   }
   return { ok: true, email };
+}
+
+export type EmailDomainCheckResult =
+  | { ok: true; skipped: boolean }
+  | { ok: false; reason: 'undeliverable_domain' };
+
+const DNS_TIMEOUT_MS = 3000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const error = new Error('dns_timeout') as NodeJS.ErrnoException;
+      error.code = 'ETIMEOUT';
+      reject(error);
+    }, ms);
+    if (typeof timer.unref === 'function') timer.unref();
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+function dnsErrorCode(error: unknown): string | undefined {
+  return error && typeof error === 'object' && 'code' in error
+    ? String((error as NodeJS.ErrnoException).code)
+    : undefined;
+}
+
+/**
+ * Cek domain email lewat record DNS MX. Bila domain punya MX valid (atau
+ * fallback A), domain dianggap bisa menerima email. Bila lingkungan tidak
+ * punya akses DNS keluar, pemeriksaan dilewati agar alur tetap jalan.
+ */
+export async function verifyEmailDomain(
+  email: string,
+  timeoutMs: number = DNS_TIMEOUT_MS,
+): Promise<EmailDomainCheckResult> {
+  const at = email.lastIndexOf('@');
+  const domain = at > 0 ? email.slice(at + 1) : '';
+  if (!domain || domain.length > 253) {
+    return { ok: false, reason: 'undeliverable_domain' };
+  }
+
+  const resolver = new Resolver();
+  try {
+    const records = await withTimeout(resolver.resolveMx(domain), timeoutMs);
+    if (records.length > 0) {
+      if (
+        records.some((record) => record.exchange && record.exchange !== '.')
+      ) {
+        return { ok: true, skipped: false };
+      }
+      // Null MX (RFC 7505): domain menyatakan tidak menerima email.
+      return { ok: false, reason: 'undeliverable_domain' };
+    }
+    // Tidak ada record MX; coba record A sebagai fallback (RFC 5321).
+  } catch (error) {
+    const code = dnsErrorCode(error);
+    if (code === 'ENOTFOUND') {
+      return { ok: false, reason: 'undeliverable_domain' };
+    }
+    if (code !== 'ENODATA') {
+      // DNS tidak tersedia: lewati pemeriksaan agar alur tidak terblokir.
+      console.warn(
+        '[newsletter] cek MX dilewati karena DNS tidak tersedia (code=' +
+          (code ?? 'unknown') +
+          ')',
+      );
+      return { ok: true, skipped: true };
+    }
+  }
+
+  try {
+    const addresses = await withTimeout(resolver.resolve4(domain), timeoutMs);
+    if (addresses.length > 0) return { ok: true, skipped: false };
+    return { ok: false, reason: 'undeliverable_domain' };
+  } catch (error) {
+    const code = dnsErrorCode(error);
+    if (code === 'ENOTFOUND' || code === 'ENODATA') {
+      return { ok: false, reason: 'undeliverable_domain' };
+    }
+    console.warn(
+      '[newsletter] cek A dilewati karena DNS tidak tersedia (code=' +
+        (code ?? 'unknown') +
+        ')',
+    );
+    return { ok: true, skipped: true };
+  }
 }
 
 export function normalizeEditions(value: unknown): NewsletterEdition[] {
@@ -307,4 +415,124 @@ export function buildConfirmUrl(
   token: string,
 ): string {
   return `${origin.replace(/\/+$/, '')}${path}?token=${encodeURIComponent(token)}`;
+}
+
+export interface NewsletterScheduleInfo {
+  label: string;
+  wibDays: string;
+  wibTime: string;
+  wibHour: number;
+  wibMinute: number;
+  /** Ekspresi cron UTC yang dipakai di vercel.json. */
+  utcCron: string;
+  /** Hari kirim dalam WIB (0=Minggu ... 6=Sabtu); null berarti setiap hari. */
+  wibWeekdays: readonly number[] | null;
+}
+
+/** Satu sumber jadwal untuk ketiga edisi. Semua waktu tayang dalam WIB (UTC+7). */
+export const NEWSLETTER_SCHEDULES: Record<
+  NewsletterEdition,
+  NewsletterScheduleInfo
+> = {
+  harian: {
+    label: 'Ringkasan Harian',
+    wibDays: 'Setiap hari',
+    wibTime: '06.00',
+    wibHour: 6,
+    wibMinute: 0,
+    utcCron: '0 23 * * *',
+    wibWeekdays: null,
+  },
+  ekonomi: {
+    label: 'Ekonomi & Pasar',
+    wibDays: 'Senin-Jumat',
+    wibTime: '07.30',
+    wibHour: 7,
+    wibMinute: 30,
+    utcCron: '30 0 * * 1-5',
+    wibWeekdays: [1, 2, 3, 4, 5],
+  },
+  mingguan: {
+    label: 'Analisis Mingguan',
+    wibDays: 'Sabtu',
+    wibTime: '09.00',
+    wibHour: 9,
+    wibMinute: 0,
+    utcCron: '0 2 * * 6',
+    wibWeekdays: [6],
+  },
+};
+
+export const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/** Toleransi keterlambatan setelah jam kirim (menit). */
+export const SCHEDULE_GRACE_MINUTES = 60;
+
+/** Pecah waktu sekarang menjadi jam WIB (UTC+7) tanpa bergantung zona waktu server. */
+export function getWibParts(date: Date = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+  weekday: number;
+  hour: number;
+  minute: number;
+} {
+  const shifted = new Date(date.getTime() + WIB_OFFSET_MS);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    weekday: shifted.getUTCDay(),
+    hour: shifted.getUTCHours(),
+    minute: shifted.getUTCMinutes(),
+  };
+}
+
+/** Tanggal WIB (YYYY-MM-DD) untuk kunci deduplikasi pengiriman. */
+export function getWibDateKey(date: Date = new Date()): string {
+  const p = getWibParts(date);
+  const pad = (n: number) => n.toString().padStart(2, '0');
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+}
+
+export type EditionScheduleReason = 'ok' | 'wrong_day' | 'too_early' | 'too_late';
+
+export interface EditionScheduleStatus {
+  onSchedule: boolean;
+  reason: EditionScheduleReason;
+}
+
+/**
+ * Cek hari dan jam kirim edisi dalam WIB. Kirim hanya boleh mulai dari jam
+ * jadwal sampai `graceMinutes` sesudahnya.
+ */
+export function checkEditionSchedule(
+  edition: NewsletterEdition,
+  date: Date = new Date(),
+  graceMinutes: number = SCHEDULE_GRACE_MINUTES,
+): EditionScheduleStatus {
+  const info = NEWSLETTER_SCHEDULES[edition];
+  const p = getWibParts(date);
+  if (info.wibWeekdays && !info.wibWeekdays.includes(p.weekday)) {
+    return { onSchedule: false, reason: 'wrong_day' };
+  }
+  const nowMinutes = p.hour * 60 + p.minute;
+  const scheduled = info.wibHour * 60 + info.wibMinute;
+  if (nowMinutes < scheduled) return { onSchedule: false, reason: 'too_early' };
+  if (nowMinutes > scheduled + graceMinutes) {
+    return { onSchedule: false, reason: 'too_late' };
+  }
+  return { onSchedule: true, reason: 'ok' };
+}
+
+/** Petakan header `x-vercel-cron-schedule` ke edisi bila parameter URL hilang. */
+export function editionFromCronSchedule(
+  schedule: string | null | undefined,
+): NewsletterEdition | null {
+  if (!schedule) return null;
+  const normalized = schedule.trim().replace(/\s+/g, ' ');
+  for (const edition of NEWSLETTER_EDITIONS) {
+    if (NEWSLETTER_SCHEDULES[edition].utcCron === normalized) return edition;
+  }
+  return null;
 }

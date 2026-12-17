@@ -105,7 +105,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     <article>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\u003c') }}
       />
       {/* ── Breadcrumb ── */}
       <div className="border-b border-border bg-muted/40" data-print="hide">

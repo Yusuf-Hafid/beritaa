@@ -40,7 +40,9 @@ function credentialKey(user: string, pass: string): string {
 }
 
 function getFromAddress(user: string): string {
-  return `Kabarloka <${user}>`;
+  const name = process.env.NEWSLETTER_FROM_NAME?.trim() || 'KABARLOKA';
+  const address = process.env.NEWSLETTER_FROM_EMAIL?.trim() || user;
+  return `"${name.replace(/"/g, '')}" <${address}>`;
 }
 
 function getTransporter(): { transporter: Transporter; user: string } | null {

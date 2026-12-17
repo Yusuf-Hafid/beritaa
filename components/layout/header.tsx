@@ -31,6 +31,7 @@ export function Header({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [searchZoomed, setSearchZoomed] = useState(false);
+  const [searchHovered, setSearchHovered] = useState(false);
   // Thumbnail mega menu dimuat bertahap setelah halaman idle, bukan 32
   // request sekaligus saat load awal. Ini menjaga LCP dan mengurangi risiko
   // koneksi gambar eksternal di-reset oleh host penerbit.
@@ -63,6 +64,7 @@ export function Header({
     setMobileOpen(false);
     setSearchOpen(false);
     setSearchZoomed(false);
+    setSearchHovered(false);
   }, [pathname]);
 
   return (
@@ -205,8 +207,8 @@ export function Header({
               <LanguageSwitcher listboxId="header-language-results" />
               <div
                 className={cn(
-                  'w-32 shrink-0 transition-[width] duration-200 sm:w-40 lg:w-48 xl:w-56',
-                  searchZoomed && 'w-56 sm:w-64 lg:w-72 xl:w-[26rem]'
+                  'w-32 shrink-0 transition-[width] duration-200 ease-out sm:w-40 lg:w-48 xl:w-56',
+                  (searchZoomed || searchHovered) && 'w-56 sm:w-64 lg:w-72 xl:w-[26rem]'
                 )}
               >
                 <SearchBar
@@ -214,6 +216,7 @@ export function Header({
                   compact={false}
                   expandOnDesktop
                   onZoomChange={setSearchZoomed}
+                  onHoverChange={setSearchHovered}
                   dropdownClassName="lg:top-[calc(100%+3rem)]"
                   listboxId="header-search-results"
                 />

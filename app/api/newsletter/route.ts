@@ -9,6 +9,7 @@ import {
   isNewsletterTokenConfigured,
   normalizeEditions,
   validateEmail,
+  verifyEmailDomain,
   verifyNewsletterToken,
   type NewsletterEdition,
 } from '@/lib/newsletter';
@@ -87,7 +88,7 @@ async function sendVerificationEmail(
     '<meta name="viewport" content="width=device-width,initial-scale=1" /></head>' +
     '<body style="margin:0;padding:24px 12px;background-color:#f4f4f5;font-family:Arial,sans-serif;color:#1a1a1a;line-height:1.6;">' +
     '<div style="max-width:560px;margin:0 auto;background-color:#ffffff;border-radius:10px;overflow:hidden;">' +
-    '<div style="background-color:#c0392b;padding:20px 24px;"><h1 style="margin:0;font-size:22px;color:#ffffff;">KABARLOKA</h1></div>' +
+    '<div style="background-color:#1046A8;padding:20px 24px;"><h1 style="margin:0;font-size:22px;color:#ffffff;">KABARLOKA</h1></div>' +
     '<div style="padding:24px;">' +
     '<h2 style="margin:0 0 12px;font-size:20px;">Konfirmasi Langganan Newsletter</h2>' +
     '<p style="margin:0 0 12px;">Halo,</p>' +
@@ -97,7 +98,7 @@ async function sendVerificationEmail(
     '</p>' +
     '<p style="margin:0 0 20px;"><a href="' +
     safeUrl +
-    '" style="display:inline-block;background-color:#c0392b;color:#ffffff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700;">Aktifkan Langganan</a></p>' +
+    '" style="display:inline-block;background-color:#1046A8;color:#ffffff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:700;">Aktifkan Langganan</a></p>' +
     '<p style="margin:0 0 12px;font-size:12px;color:#6b7280;">Tautan berlaku 24 jam. Jika tombol tidak berfungsi, salin tautan ini ke browser Anda:<br />' +
     safeUrl +
     '</p>' +
@@ -148,7 +149,7 @@ async function sendWelcomeEmail(
   const html =
     '<!DOCTYPE html><html lang="id"><head><meta charset="utf-8" /></head>' +
     '<body style="font-family: Arial, sans-serif; color: #1a1a1a; line-height: 1.6;">' +
-    '<h2 style="color: #c0392b;">Selamat Datang di Newsletter KABARLOKA</h2>' +
+    '<h2 style="color: #1046A8;">Selamat Datang di Newsletter KABARLOKA</h2>' +
     '<p>Halo,</p>' +
     '<p>Langganan Anda sudah aktif. Anda akan menerima ringkasan berita pilihan langsung ke kotak masuk Anda.</p>' +
     '<p><strong>Edisi yang Anda pilih:</strong> ' +
@@ -213,6 +214,11 @@ export async function POST(request: Request) {
   const emailWait = emailLimiter.consume('email:' + trimmedEmail);
   if (emailWait > 0) {
     return fail('rate_limited', 429, { 'Retry-After': String(emailWait) });
+  }
+
+  const domainCheck = await verifyEmailDomain(trimmedEmail);
+  if (!domainCheck.ok) {
+    return fail('undeliverable_domain', 400);
   }
 
   const validatedEditions = normalizeEditions(editions);

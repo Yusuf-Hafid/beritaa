@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
+import { createRateLimiter, getClientKey } from '@/lib/newsletter';
 import { categories } from '@/data/categories';
 import { getNewsFeed, NEWS_REVALIDATE } from '@/lib/gnews';
 import { DEFAULT_LANGUAGE, isSupportedLanguage } from '@/lib/i18n/languages';
 import type { CategorySlug } from '@/lib/types';
 
 export const revalidate = 600;
+
+const limiter = createRateLimiter({ max: 60, windowMs: 60_000 });
 
 const VALID_CATEGORIES = new Set<string>(
   categories.map((category) => category.slug),
@@ -17,6 +20,14 @@ const VALID_CATEGORIES = new Set<string>(
  * ?q=kata+kunci       → pencarian GNews pada judul/isi berita
  */
 export async function GET(request: Request) {
+  const retryAfter = limiter.consume(getClientKey(request));
+  if (retryAfter > 0) {
+    return NextResponse.json(
+      { status: 'error', message: 'Terlalu banyak permintaan. Coba lagi nanti.' },
+      { status: 429, headers: { 'Retry-After': String(retryAfter) } },
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const category = searchParams.get('category');
   const q = searchParams.get('q')?.trim() || undefined;
