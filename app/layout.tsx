@@ -1,7 +1,10 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import Script from 'next/script';
 import localFont from 'next/font/local';
 import { ThemeProvider } from '@/components/providers/theme-provider';
+import { ServiceWorkerRegister } from '@/components/pwa/service-worker-register';
+import { OfflineBanner } from '@/components/pwa/offline-banner';
 
 const fontSerif = localFont({
   src: './fonts/fraunces-latin.woff2',
@@ -29,9 +32,20 @@ export const metadata: Metadata = {
     'KABARLOKA adalah portal berita Indonesia dengan liputan terkini, akurat, dan mendalam seputar nasional, ekonomi, olahraga, teknologi, dan hiburan.',
   keywords: ['berita', 'indo', 'kabarloka', 'berita indonesia', 'portal berita', 'berita terkini'],
   applicationName: 'KABARLOKA',
+  appleWebApp: {
+    capable: true,
+    title: 'KABARLOKA',
+    statusBarStyle: 'black-translucent',
+  },
   icons: {
     icon: [{ url: '/kabarloka.svg', type: 'image/svg+xml' }],
-    apple: [{ url: '/kabarloka.svg', type: 'image/svg+xml' }],
+    apple: [
+      {
+        url: '/icons/icon-192.png',
+        sizes: '192x192',
+        type: 'image/png',
+      },
+    ],
   },
   openGraph: {
     title: 'KABARLOKA — Portal Berita Terkini Indonesia',
@@ -80,8 +94,15 @@ export default function RootLayout({
           enableColorScheme
           disableTransitionOnChange={false}
         >
+          <ServiceWorkerRegister />
+          <OfflineBanner />
           {children}
         </ThemeProvider>
+        {/* Ditangkap sebelum hidrasi agar event install tidak hilang saat
+            browser memicu beforeinstallprompt lebih awal dari React. */}
+        <Script id="kabarloka-pwa-install-capture" strategy="beforeInteractive">
+          {`window.addEventListener('beforeinstallprompt',function(event){event.preventDefault();window.__kabarlokaInstallPrompt=event;});`}
+        </Script>
       </body>
     </html>
   );
