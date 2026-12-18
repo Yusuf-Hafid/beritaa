@@ -189,7 +189,7 @@ export function Header({
           </nav>
 
           {/* ── Right actions ── */}
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 max-[359px]:basis-full">
             {/* Search toggle mobile */}
             <button
               type="button"
@@ -198,7 +198,7 @@ export function Header({
               }
               aria-expanded={searchOpen}
               onClick={() => setSearchOpen((v) => !v)}
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand sm:hidden"
+              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand sm:hidden"
             >
               <Search size={18} />
             </button>
@@ -242,7 +242,7 @@ export function Header({
               aria-label={mobileOpen ? 'Tutup menu' : 'Buka menu'}
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((v) => !v)}
-              className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand lg:hidden"
+              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-brand lg:hidden"
             >
               {mobileOpen ? <X size={20} /> : <Menu size={20} />}
             </button>

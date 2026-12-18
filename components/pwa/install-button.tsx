@@ -42,11 +42,11 @@ function isIosDevice() {
 
 /**
  * Tombol "Install" PWA:
- *  - Chrome/Edge/Brave/Android: memakai event `beforeinstallprompt`.
- *  - iOS Safari: menampilkan panduan manual "Tambah ke Layar Utama".
- *  - Bila pengguna menutup dialog install, tombol tetap tersedia dengan
- *    panduan manual agar aplikasi masih bisa dipasang lewat menu browser.
- *  - Otomatis tersembunyi saat aplikasi sudah berjalan standalone/terpasang.
+ *  - Selalu tampil di header (desktop, Android, dan iOS) selama aplikasi
+ *    belum berjalan dalam mode standalone.
+ *  - Chrome/Edge/Brave/Android: memakai event `beforeinstallprompt` bila ada.
+ *  - Tanpa prompt native, ditolak, atau di iOS Safari: klik tombol membuka
+ *    panduan instalasi manual (menu browser / Tambah ke Layar Utama).
  *
  * Render pertama selalu `null` (baik di server maupun client), sehingga tidak
  * ada hydration mismatch; tombol baru muncul setelah status browser diketahui.
@@ -54,18 +54,17 @@ function isIosDevice() {
 export function InstallButton({ className }: { className?: string }) {
   const { t } = useI18n();
   const [mounted, setMounted] = useState(false);
-  const [installed, setInstalled] = useState(false);
+  const [standalone, setStandalone] = useState(false);
   const [ios, setIos] = useState(false);
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(
     null
   );
-  const [dismissed, setDismissed] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMounted(true);
-    setInstalled(isStandaloneMode());
+    setStandalone(isStandaloneMode());
     setIos(isIosDevice());
 
     const win = window as WindowWithInstallPrompt;
@@ -81,19 +80,19 @@ export function InstallButton({ className }: { className?: string }) {
       const promptEvent = event as BeforeInstallPromptEvent;
       win.__kabarlokaInstallPrompt = promptEvent;
       setDeferred(promptEvent);
-      setDismissed(false);
+      setHelpOpen(false);
     };
 
     const handleAppInstalled = () => {
       win.__kabarlokaInstallPrompt = null;
-      setInstalled(true);
       setDeferred(null);
       setHelpOpen(false);
+      setStandalone(isStandaloneMode());
     };
 
     const mediaQuery = window.matchMedia('(display-mode: standalone)');
     const handleDisplayMode = (event: MediaQueryListEvent) => {
-      if (event.matches) setInstalled(true);
+      setStandalone(event.matches);
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -134,13 +133,10 @@ export function InstallButton({ className }: { className?: string }) {
     };
   }, [helpOpen]);
 
-  if (!mounted || installed) return null;
+  if (!mounted || standalone) return null;
 
-  // Tanpa prompt native, tombol hanya ditampilkan untuk iOS atau setelah
-  // pengguna menutup dialog install (agar panduan manual tetap bisa diakses).
-  const canShowManualGuide = ios || dismissed;
-  if (!deferred && !canShowManualGuide) return null;
-
+  // Tanpa prompt native (termasuk setelah dialog ditutup), tombol tetap
+  // tersedia dan klik membuka panduan instalasi manual.
   const manualGuideAvailable = !deferred;
 
   const handleClick = async () => {
@@ -153,26 +149,19 @@ export function InstallButton({ className }: { className?: string }) {
 
     try {
       await promptEvent.prompt();
-      const choice = await promptEvent.userChoice;
-
-      if (choice.outcome === 'accepted') {
-        setInstalled(true);
-        setHelpOpen(false);
-      } else {
-        // Dialog ditutup: jangan hilangkan tombol, tampilkan panduan manual.
-        setDismissed(true);
-      }
+      await promptEvent.userChoice;
     } catch {
-      // Prompt tidak bisa ditampilkan lagi; sediakan jalur manual.
-      setDismissed(true);
+      // Prompt tidak bisa ditampilkan lagi; pengguna dapat memakai panduan manual.
     } finally {
+      // Tombol tetap tampil setelah dialog ditutup/diterima; lanjut ke panduan manual.
       (window as WindowWithInstallPrompt).__kabarlokaInstallPrompt = null;
       setDeferred(null);
+      setHelpOpen(false);
     }
   };
 
   return (
-    <div ref={rootRef} className={`sm:relative ${className ?? ''}`}>
+    <div ref={rootRef} className={`shrink-0 sm:relative ${className ?? ''}`}>
       <button
         type="button"
         onClick={handleClick}
@@ -180,10 +169,10 @@ export function InstallButton({ className }: { className?: string }) {
         title={t('Pasang aplikasi KABARLOKA')}
         aria-expanded={manualGuideAvailable ? helpOpen : undefined}
         aria-haspopup={manualGuideAvailable ? 'dialog' : undefined}
-        className="inline-flex h-9 w-9 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-brand/30 bg-brand/5 text-brand transition-colors duration-200 hover:bg-brand hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background xl:w-auto xl:px-3.5"
+        className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-brand/30 bg-brand/5 text-brand transition-colors duration-200 hover:bg-brand hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-background lg:w-auto lg:px-3.5"
       >
         <Download className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="hidden text-[0.625rem] font-bold uppercase tracking-[0.12em] xl:inline">
+        <span className="hidden text-[0.625rem] font-bold uppercase tracking-[0.12em] lg:inline">
           {t('Install')}
         </span>
       </button>
