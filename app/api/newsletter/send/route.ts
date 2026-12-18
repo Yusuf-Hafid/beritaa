@@ -221,11 +221,7 @@ function formatArticleDate(value: string): string {
 }
 
 function articleMetaLine(article: Article): string {
-  const parts: string[] = [];
-  if (article.sourceName?.trim()) parts.push(article.sourceName.trim());
-  const date = formatArticleDate(article.publishedAt);
-  if (date) parts.push(date);
-  return parts.length > 0 ? `Sumber: ${parts.join(' · ')}` : '';
+  return formatArticleDate(article.publishedAt);
 }
 
 function normalizeText(value: string): string {
@@ -557,11 +553,6 @@ async function handle(request: Request) {
   const isCronRequest =
     Boolean(cronSchedule) ||
     /vercel-cron/i.test(request.headers.get('user-agent') ?? '');
-  const scheduledParam = url.searchParams.get('scheduled');
-  const isExternalScheduled =
-    scheduledParam === '1' || scheduledParam === 'true';
-  const isScheduledRequest = isCronRequest || isExternalScheduled;
-
   let targetEdition: Edition | null = null;
   let isAll = true;
   if (rawEdition && rawEdition.trim() !== '') {
@@ -597,7 +588,7 @@ async function handle(request: Request) {
     }`,
   );
 
-  if (!isPreview && isScheduledRequest && targetEdition) {
+  if (!isPreview && targetEdition) {
     const schedule = NEWSLETTER_SCHEDULES[targetEdition];
     const status = checkEditionSchedule(targetEdition, new Date());
     if (!status.onSchedule) {
@@ -727,7 +718,7 @@ async function handle(request: Request) {
   // Deduplikasi kirim otomatis: satu edisi hanya sekali per tanggal WIB.
   const sendDate = getWibDateKey();
   let dedupeClaimed = false;
-  if (isScheduledRequest && targetEdition) {
+  if (targetEdition) {
     const { error: claimError } = await supabase
       .from('newsletter_send_log')
       .insert({ edition: targetEdition, send_date: sendDate });
@@ -841,8 +832,8 @@ async function handle(request: Request) {
   }
 
   if (dedupeClaimed && targetEdition) {
-    if (sent === 0 && failed > 0) {
-      // Semua gagal: lepas klaim agar bisa dicoba ulang.
+    if (sent === 0) {
+      // Tidak ada email terkirim: lepas klaim agar bisa dicoba ulang.
       await supabase
         .from('newsletter_send_log')
         .delete()

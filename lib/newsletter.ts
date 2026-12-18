@@ -479,7 +479,7 @@ export const NEWSLETTER_SCHEDULES: Record<
 export const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 /** Toleransi keterlambatan setelah jam kirim (menit). */
-export const SCHEDULE_GRACE_MINUTES = 60;
+export const SCHEDULE_GRACE_MINUTES = 10;
 
 /** Pecah waktu sekarang menjadi jam WIB (UTC+7) tanpa bergantung zona waktu server. */
 export function getWibParts(date: Date = new Date()): {
