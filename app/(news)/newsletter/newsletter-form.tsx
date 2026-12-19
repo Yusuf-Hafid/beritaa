@@ -3,14 +3,24 @@
 import { useState, FormEvent, ChangeEvent } from 'react';
 import { CheckCircle2, Mail, AlertCircle, Loader2 } from 'lucide-react';
 import { useI18n } from '@/components/providers/language-provider';
+import {
+  DEFAULT_NEWSLETTER_EDITIONS,
+  NEWSLETTER_EDITION_OPTIONS,
+  type NewsletterEdition,
+} from '@/lib/newsletter-editions';
 
-const editions = [
-  { id: 'harian', label: 'Ringkasan Harian', defaultChecked: true },
-  { id: 'ekonomi', label: 'Ekonomi & Pasar', defaultChecked: true },
-  { id: 'mingguan', label: 'Analisis Mingguan', defaultChecked: false },
-] as const;
-
-type EditionId = (typeof editions)[number]['id'];
+/**
+ * Label jadwal khusus UI: tampilkan jendela kirim penuh dan aturan hari,
+ * bukan hanya jam mulai dari data edisi bersama.
+ */
+export const NEWSLETTER_EDITION_SCHEDULE_LABELS: Record<
+  NewsletterEdition,
+  string
+> = {
+  harian: 'Setiap hari, 06.00–06.59 WIB',
+  ekonomi: 'Senin–Jumat, 07.00–07.59 WIB · tidak terbit Sabtu–Minggu',
+  mingguan: 'Setiap Sabtu, 09.00–09.59 WIB',
+};
 
 /** Kode error dari API dipetakan ke teks yang diterjemahkan di klien. */
 const ERROR_MESSAGES: Record<string, string> = {
@@ -28,14 +38,28 @@ const ERROR_MESSAGES: Record<string, string> = {
 export function NewsletterForm() {
   const { t } = useI18n();
   const [email, setEmail] = useState('');
-  const [selectedEditions, setSelectedEditions] = useState<EditionId[]>(['harian', 'ekonomi']);
+  const [selectedEditions, setSelectedEditions] = useState<NewsletterEdition[]>([
+    ...DEFAULT_NEWSLETTER_EDITIONS,
+  ]);
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [message, setMessage] = useState('');
 
-  const handleEditionChange = (editionId: EditionId, checked: boolean) => {
+  const clearFeedback = () => {
+    if (status === 'error' || status === 'success') {
+      setStatus('idle');
+      setMessage('');
+    }
+  };
+
+  const handleEditionChange = (editionId: NewsletterEdition, checked: boolean) => {
     setSelectedEditions((prev) =>
-      checked ? [...prev, editionId] : prev.filter((id) => id !== editionId)
+      checked
+        ? prev.includes(editionId)
+          ? prev
+          : [...prev, editionId]
+        : prev.filter((id) => id !== editionId)
     );
+    clearFeedback();
   };
 
   const validateEmail = (value: string): boolean => {
@@ -89,7 +113,7 @@ export function NewsletterForm() {
         t('Kami telah mengirim tautan verifikasi ke email Anda. Buka email tersebut untuk mengaktifkan langganan.')
       );
       setEmail('');
-      setSelectedEditions([]);
+      setSelectedEditions([...DEFAULT_NEWSLETTER_EDITIONS]);
     } catch {
       setStatus('error');
       setMessage(t('Terjadi kesalahan jaringan. Coba lagi.'));
@@ -98,11 +122,11 @@ export function NewsletterForm() {
 
   const handleEmailChange = (event: ChangeEvent<HTMLInputElement>) => {
     setEmail(event.target.value);
-    if (status === 'error') setStatus('idle');
+    clearFeedback();
   };
 
   const handleEditionCheckboxChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const editionId = event.target.value as EditionId;
+    const editionId = event.target.value as NewsletterEdition;
     handleEditionChange(editionId, event.target.checked);
   };
 
@@ -146,10 +170,12 @@ export function NewsletterForm() {
           {t('Pilih edisi')}
         </legend>
         <div className="grid gap-2.5 sm:grid-cols-2">
-          {editions.map((edition) => (
+          {NEWSLETTER_EDITION_OPTIONS.map((edition) => (
             <label
               key={edition.id}
-              className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm text-foreground transition-colors hover:border-brand/50 disabled:opacity-50 disabled:cursor-not-allowed"
+              className={`flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-background px-3.5 py-2.5 text-foreground transition-colors hover:border-brand/50 disabled:opacity-50 disabled:cursor-not-allowed ${
+                edition.id === 'mingguan' ? 'sm:col-span-2' : ''
+              }`}
             >
               <input
                 type="checkbox"
@@ -157,12 +183,22 @@ export function NewsletterForm() {
                 value={edition.id}
                 checked={selectedEditions.includes(edition.id)}
                 onChange={handleEditionCheckboxChange}
-                className="h-4 w-4 rounded border-border text-brand accent-brand"
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-border text-brand accent-brand"
               />
-              {t(edition.label)}
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-foreground">
+                  {t(edition.label)}
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {t(NEWSLETTER_EDITION_SCHEDULE_LABELS[edition.id])}
+                </span>
+              </span>
             </label>
           ))}
         </div>
+        <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+          {t('Jadwal mengikuti WIB (UTC+7). Di luar WIB, waktu terima menyesuaikan zona waktu setempat. Pengiriman otomatis dapat berlangsung dalam jendela jadwal WIB yang tertera pada tiap edisi.')}
+        </p>
       </fieldset>
 
       <div className="flex flex-wrap items-center gap-4">

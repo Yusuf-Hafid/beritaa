@@ -2,21 +2,28 @@
  * KABARLOKA Service Worker
  * ---------------------------------------------------------------------------
  * Strategi caching yang aman:
- *  - Pre-cache: aset inti + halaman fallback /offline.
- *  - Navigasi publik: network-first, fallback ke salinan halaman yang pernah
- *    dikunjungi, lalu ke /offline saat jaringan benar-benar putus.
+ *  - Pre-cache: aset inti + halaman fallback /offline beserta chunk JS/CSS
+ *    yang direferensikan halaman offline (agar banner status ikut aktif).
+ *  - Navigasi publik: halaman yang belum tersimpan diambil dari jaringan;
+ *    salinan halaman yang pernah dikunjungi langsung ditampilkan dan
+ *    diperbarui di latar belakang, lalu /offline saat jaringan putus.
  *  - Aset statis same-origin (JS/CSS/font/gambar): stale-while-revalidate.
+ *  - Halaman berita yang dibuka lewat navigasi client-side disimpan dokumen
+ *    HTML-nya beserta chunk /_next/static yang direferensikan.
  *
  * Yang TIDAK PERNAH disentuh/di-cache:
- *  - /api/* dan /admin/* (termasuk sub-path-nya)
- *  - route autentikasi (login, logout, auth, callback, signin, signout)
+ *  - /api/*, /admin/*, /newsletter/* dan sub-path-nya
+ *  - route autentikasi (login, logout, auth, callback, signin, signout,
+ *    verify, unsubscribe)
  *  - request lintas origin (mis. Supabase / gambar eksternal)
- *  - request non-GET, request ber-Authorization, payload RSC Next.js
- *  - response no-store/private untuk aset; HTML navigasi publik tetap
- *    disimpan karena route privat sudah difilter lebih dulu
+ *  - request non-GET, request ber-Authorization, header RSC, query _rsc,
+ *    payload text/x-component, prefetch router Next.js
+ *  - query sensitif (token, jwt, code, password, secret, signature, session,
+ *    api key, auth, unsubscribe, verify, email, key)
+ *  - response no-store/private untuk aset; HTML ber-Set-Cookie ditolak
  */
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 
 const PRECACHE = `kabarloka-precache-${VERSION}`;
 const PAGES = `kabarloka-pages-${VERSION}`;
@@ -46,24 +53,48 @@ const AUTH_SEGMENTS = new Set([
   'signout',
   'auth',
   'callback',
+  'verify',
+  'unsubscribe',
 ]);
 
 const STATIC_ASSET_PATTERN =
   /\.(?:css|js|mjs|woff2?|ttf|otf|eot|png|jpe?g|webp|avif|gif|svg|ico|txt|xml)$/i;
 
+/**
+ * Normalisasi pathname: decode berlapis, samakan garis miring, dan selesaikan
+ * segmen relatif agar varian seperti /API%2Fnews atau //api/news tetap terblokir.
+ */
+function normalizePath(pathname) {
+  let path = String(pathname || '').toLowerCase();
+
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const decoded = decodeURIComponent(path);
+      if (decoded === path) break;
+      path = decoded;
+    } catch {
+      break;
+    }
+  }
+
+  path = path.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
+
+  try {
+    path = new URL(path, self.location.origin).pathname.toLowerCase();
+  } catch {
+    // Path tidak valid: gunakan hasil normalisasi sebelumnya.
+  }
+
+  return path;
+}
+
 /** Route yang dilarang keras masuk cache offline. */
 function isBlockedPath(pathname) {
-  let path = pathname.toLowerCase();
-
-  // Normalisasi encoded slash agar /api%2Fnews tidak lolos filter.
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // Path tidak valid: biarkan apa adanya.
-  }
+  const path = normalizePath(pathname);
 
   if (path === '/api' || path.startsWith('/api/')) return true;
   if (path === '/admin' || path.startsWith('/admin/')) return true;
+  if (path === '/newsletter' || path.startsWith('/newsletter/')) return true;
 
   const segments = path.split('/').filter(Boolean);
   if (segments.some((segment) => AUTH_SEGMENTS.has(segment))) return true;
@@ -72,9 +103,16 @@ function isBlockedPath(pathname) {
 }
 
 function hasSensitiveQuery(search) {
-  return /token|jwt|code=|password|passwd|secret|signature|session|api[_-]?key|auth/i.test(
+  return /token|jwt|code=|password|passwd|secret|signature|session|api[_-]?key|auth|unsubscribe|verify|email=|key=/i.test(
     search
   );
+}
+
+function isRscRequest(request, url) {
+  if (request.headers.has('rsc')) return true;
+  if (url.searchParams.has('_rsc')) return true;
+  const accept = request.headers.get('accept') || '';
+  return accept.includes('text/x-component');
 }
 
 function isStaticAsset(pathname) {
@@ -114,8 +152,8 @@ function isHtmlResponse(response) {
 /**
  * Navigasi ke route publik tetap boleh disimpan walau Next.js mengirim
  * `private, no-store` untuk halaman dinamis (beranda, kategori, artikel).
- * Route privat/API/admin/autentikasi sudah difilter di fetch handler, jadi
- * yang masuk cache hanya HTML publik.
+ * Route privat/API/admin/autentikasi/newsletter sudah difilter di fetch
+ * handler, jadi yang masuk cache hanya HTML publik.
  */
 function isCacheableNavigationResponse(response) {
   if (!response || !response.ok) return false;
@@ -137,6 +175,57 @@ async function trimCache(cacheName, maxEntries) {
   await Promise.all(excess.map((key) => cache.delete(key)));
 }
 
+/**
+ * Simpan chunk /_next/static yang direferensikan sebuah dokumen HTML publik.
+ * Hanya aset same-origin yang lolos isCacheableResponse yang disimpan, dengan
+ * batas jumlah agar satu halaman tidak memicu unduhan tanpa kendali.
+ */
+async function cacheHtmlAssets(html) {
+  if (!html || typeof html !== 'string') return;
+
+  const assetPaths = new Set();
+  const assetPattern =
+    /(?:src|href)\s*=\s*["'](\/_next\/static\/[^"'#?]+)["']/gi;
+  let match;
+
+  while ((match = assetPattern.exec(html)) !== null) {
+    const assetPath = match[1].replace(/&amp;/g, '&');
+    if (!assetPath.startsWith('/_next/static/')) continue;
+    assetPaths.add(assetPath);
+    if (assetPaths.size >= 40) break;
+  }
+
+  if (assetPaths.size === 0) return;
+
+  const cache = await caches.open(ASSETS);
+  await Promise.all(
+    Array.from(assetPaths).map(async (assetPath) => {
+      try {
+        const assetUrl = new URL(assetPath, self.location.origin);
+        if (assetUrl.origin !== self.location.origin) return;
+        if (isBlockedPath(assetUrl.pathname)) return;
+
+        const assetRequest = new Request(assetUrl.href);
+        if (await cache.match(assetRequest)) return;
+
+        const response = await fetch(
+          new Request(assetUrl.href, { cache: 'reload' })
+        );
+        if (!isCacheableResponse(response)) return;
+        await cache.put(assetRequest, response);
+      } catch {
+        // Aset gagal diunduh: abaikan, halaman tetap tersimpan.
+      }
+    })
+  );
+
+  try {
+    await trimCache(ASSETS, ASSET_CACHE_LIMIT);
+  } catch {
+    // Trim cache gagal tidak boleh menggagalkan penyimpanan halaman.
+  }
+}
+
 async function precache() {
   const cache = await caches.open(PRECACHE);
 
@@ -149,7 +238,12 @@ async function precache() {
           new Request(absoluteUrl, { cache: 'reload' })
         );
         if (!isCacheableResponse(response)) return;
-        await cache.put(new Request(absoluteUrl), response);
+        await cache.put(new Request(absoluteUrl), response.clone());
+
+        if (url === OFFLINE_URL) {
+          const html = await response.text();
+          await cacheHtmlAssets(html);
+        }
       } catch {
         // Abaikan aset yang gagal diunduh; akan diambil saat runtime.
       }
@@ -184,40 +278,27 @@ async function offlineFallbackResponse() {
 
 async function networkFirstNavigation(event, request) {
   const cache = await caches.open(PAGES);
-
-  const networkPromise = fetch(request).then(async (response) => {
-    if (isCacheableNavigationResponse(response)) {
-      try {
-        await cache.put(request, response.clone());
-        await trimCache(PAGES, PAGE_CACHE_LIMIT);
-      } catch {
-        // Kuota cache penuh / penulisan gagal: response jaringan tetap dipakai.
-      }
-    }
-    return response;
-  });
-
   const cached = await cache.match(request, { ignoreSearch: true });
 
   if (cached) {
-    // Beri jaringan waktu singkat; bila lambat, tampilkan salinan cache.
-    const timeout = new Promise((resolve) => {
-      setTimeout(() => resolve(null), 4000);
-    });
-
-    const fresh = await Promise.race([
-      networkPromise.catch(() => null),
-      timeout,
-    ]);
-
-    if (fresh) return fresh;
-
-    event.waitUntil(networkPromise.catch(() => undefined));
+    // Halaman publik yang sudah tersimpan langsung ditampilkan agar navigasi
+    // ulang cepat, lalu salinannya diperbarui di latar belakang.
+    const revalidate = fetch(request)
+      .then((response) => {
+        if (!isCacheableNavigationResponse(response)) return;
+        return cache
+          .put(request, response.clone())
+          .then(() => trimCache(PAGES, PAGE_CACHE_LIMIT));
+      })
+      .catch(() => {
+        // Offline / gagal: salinan cache tetap dipakai.
+      });
+    event.waitUntil(revalidate);
     return cached;
   }
 
   try {
-    return await networkPromise;
+    return await fetch(request);
   } catch {
     return offlineFallbackResponse();
   }
@@ -226,18 +307,19 @@ async function networkFirstNavigation(event, request) {
 async function staleWhileRevalidate(event, request) {
   const cache = await caches.open(ASSETS);
   const cached = await cache.match(request);
+  const networkPromise = fetch(request);
 
-  const networkPromise = fetch(request).then(async (response) => {
-    if (isCacheableResponse(response)) {
-      try {
-        await cache.put(request, response.clone());
-        await trimCache(ASSETS, ASSET_CACHE_LIMIT);
-      } catch {
-        // Penulisan cache gagal tidak boleh menggagalkan response jaringan.
-      }
-    }
-    return response;
-  });
+  const cacheWrite = networkPromise
+    .then((response) => {
+      if (!isCacheableResponse(response)) return;
+      return cache
+        .put(request, response.clone())
+        .then(() => trimCache(ASSETS, ASSET_CACHE_LIMIT));
+    })
+    .catch(() => {
+      // Penulisan cache gagal tidak boleh menggagalkan response jaringan.
+    });
+  event.waitUntil(cacheWrite);
 
   if (cached) {
     event.waitUntil(networkPromise.catch(() => undefined));
@@ -266,6 +348,7 @@ async function cacheDocument(rawUrl) {
 
   if (url.origin !== self.location.origin) return;
   if (isBlockedPath(url.pathname)) return;
+  if (url.searchParams.has('_rsc')) return;
   if (hasSensitiveQuery(url.search)) return;
 
   url.hash = '';
@@ -286,7 +369,9 @@ async function cacheDocument(rawUrl) {
       })
     );
     if (!isCacheableNavigationResponse(response)) return;
-    await cache.put(request, response);
+    await cache.put(request, response.clone());
+    const html = await response.text();
+    await cacheHtmlAssets(html).catch(() => undefined);
     await trimCache(PAGES, PAGE_CACHE_LIMIT);
   } catch {
     // Offline atau gagal: lewati tanpa mengganggu halaman.
@@ -328,14 +413,14 @@ self.addEventListener('fetch', (event) => {
   // Hanya same-origin; Supabase, CDN, dan gambar eksternal tidak disentuh.
   if (url.origin !== self.location.origin) return;
 
-  // Jangan pernah meng-cache route privat/API/admin/autentikasi.
+  // Jangan pernah meng-cache route privat/API/admin/autentikasi/newsletter.
   if (isBlockedPath(url.pathname)) return;
   if (url.pathname === '/sw.js') return;
 
-  // Jangan cache permintaan dengan kredensial eksplisit atau payload RSC.
-  if (request.headers.get('authorization')) return;
-  if (request.headers.get('RSC') === '1') return;
-  if (url.searchParams.has('_rsc')) return;
+  // Jangan cache permintaan dengan kredensial eksplisit, payload RSC, atau prefetch router.
+  if (request.headers.has('authorization')) return;
+  if (isRscRequest(request, url)) return;
+  if (request.headers.has('next-router-prefetch')) return;
   if (hasSensitiveQuery(url.search)) return;
 
   if (request.mode === 'navigate') {

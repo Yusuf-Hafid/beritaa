@@ -31,30 +31,12 @@ export function Header({
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [searchZoomed, setSearchZoomed] = useState(false);
-  const [searchHovered, setSearchHovered] = useState(false);
-  // Thumbnail mega menu dimuat bertahap setelah halaman idle, bukan 32
-  // request sekaligus saat load awal. Ini menjaga LCP dan mengurangi risiko
-  // koneksi gambar eksternal di-reset oleh host penerbit.
-  const [megaImagesReady, setMegaImagesReady] = useState(false);
   const pathname = usePathname();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  useEffect(() => {
-    const start = () => setMegaImagesReady(true);
-
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(start, { timeout: 1500 });
-      return () => window.cancelIdleCallback(id);
-    }
-
-    const id = window.setTimeout(start, 900);
-    return () => window.clearTimeout(id);
   }, []);
 
   // Header lives in the layout, so its state survives client-side navigation.
@@ -64,8 +46,6 @@ export function Header({
     setActiveMega(null);
     setMobileOpen(false);
     setSearchOpen(false);
-    setSearchZoomed(false);
-    setSearchHovered(false);
   }, [pathname]);
 
   return (
@@ -73,8 +53,8 @@ export function Header({
       className={cn(
         'sticky top-0 z-50 transition-all duration-300',
         scrolled
-          ? 'glass border-b border-border/70 shadow-header'
-          : 'border-b border-border bg-background/95 backdrop-blur-sm'
+          ? 'border-b border-border/70 bg-background shadow-header'
+          : 'border-b border-border bg-background'
       )}
     >
       {/* Brand accent stripe */}
@@ -129,6 +109,7 @@ export function Header({
               >
                 <Link
                   href={item.href}
+                  prefetch={false}
                   onClick={() => setActiveMega(null)}
                   aria-expanded={activeMega === item.href}
                   aria-controls={`mega-${item.href.replace('/', '')}`}
@@ -147,29 +128,20 @@ export function Header({
                   )}
                 </Link>
 
-                {/* Panel dipertahankan di DOM (bukan di-unmount saat tidak
-                    aktif) supaya gambar berita 8 kategori sudah dirender dan
-                    diunduh sebelum kursor masuk. Perpindahan kategori hanya
-                    mengubah opacity/pointer-events, jadi tidak ada render
-                    ulang gambar atau permintaan jaringan baru saat hover. */}
-                <div
-                  className={cn(
-                    'absolute top-full z-20 pt-2 transition-opacity duration-150',
-                    index >= 4 ? 'right-0' : 'left-0',
-                    activeMega === item.href
-                      ? 'opacity-100 pointer-events-auto'
-                      : 'opacity-0 pointer-events-none'
-                  )}
-                  aria-hidden={activeMega !== item.href}
-                >
+                {/* Panel hanya di-mount saat kategorinya aktif. Dengan begitu
+                    tidak ada puluhan Link tersembunyi yang di-prefetch Next.js
+                    saat load awal, sehingga beban hidrasi dan server turun. */}
+                {activeMega === item.href && item.megaMenu && (
                   <div
-                    id={`mega-${item.href.replace('/', '')}`}
                     className={cn(
-                      'w-[480px] max-w-[calc(100vw_-_2rem)] rounded-xl border border-border bg-card p-5 shadow-lift',
-                      activeMega === item.href && 'animate-slide-up'
+                      'absolute top-full z-20 pt-2',
+                      index >= 4 ? 'right-0' : 'left-0'
                     )}
                   >
-                    {item.megaMenu && (
+                    <div
+                      id={`mega-${item.href.replace('/', '')}`}
+                      className="w-[480px] max-w-[calc(100vw_-_2rem)] rounded-xl border border-border bg-card p-5 shadow-lift animate-slide-up"
+                    >
                       <MegaMenuItem
                         slug={item.href.replace('/', '')}
                         name={item.megaMenu.title}
@@ -177,13 +149,12 @@ export function Header({
                           megaArticles[item.href.replace('/', '')] ??
                           EMPTY_ARTICLES
                         }
-                        active={activeMega === item.href}
+                        active
                         order={index}
-                        preloadReady={megaImagesReady}
                       />
-                    )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             ))}
           </nav>
@@ -206,18 +177,10 @@ export function Header({
             {/* Language picker + search desktop (picker sits left of the field) */}
             <div className="hidden min-w-0 flex-1 items-center justify-end gap-2 sm:flex">
               <LanguageSwitcher listboxId="header-language-results" />
-              <div
-                className={cn(
-                  'w-32 shrink-0 transition-[width] duration-200 ease-out sm:w-40 lg:w-48 xl:w-56',
-                  (searchZoomed || searchHovered) && 'w-56 sm:w-64 lg:w-72 xl:w-[26rem]'
-                )}
-              >
+              <div className="w-32 shrink-0 hover:w-56 focus-within:w-56 sm:w-40 sm:hover:w-64 sm:focus-within:w-64 lg:w-48 lg:hover:w-72 lg:focus-within:w-72 xl:w-56 xl:hover:w-[26rem] xl:focus-within:w-[26rem]">
                 <SearchBar
                   items={searchIndex}
                   compact={false}
-                  expandOnDesktop
-                  onZoomChange={setSearchZoomed}
-                  onHoverChange={setSearchHovered}
                   dropdownClassName="lg:top-[calc(100%+3rem)]"
                   listboxId="header-search-results"
                 />
@@ -231,6 +194,7 @@ export function Header({
             {/* Subscribe CTA */}
             <Link
               href="/newsletter"
+              prefetch={false}
               className="hidden cursor-pointer whitespace-nowrap items-center gap-1.5 rounded-full border border-brand/30 bg-brand/5 px-4 py-2 text-[0.625rem] font-bold uppercase tracking-[0.12em] text-brand transition-all duration-200 hover:bg-brand hover:text-white hover:shadow-glow-brand lg:inline-flex"
             >
               {t('NEWSLETTER')}
@@ -271,7 +235,7 @@ export function Header({
 
       {/* ── Mobile menu drawer ── */}
       {mobileOpen && (
-        <div className="glass border-t border-border lg:hidden animate-slide-up">
+        <div className="border-t border-border bg-background lg:hidden animate-slide-up">
           <Container>
             <nav aria-label={t('Navigasi mobile')} className="py-4">
               <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -291,6 +255,7 @@ export function Header({
               <div className="mt-4 border-t border-border pt-4 flex flex-col gap-2">
                 <Link
                   href="/newsletter"
+                  prefetch={false}
                   onClick={() => setMobileOpen(false)}
                   className="block w-full cursor-pointer rounded-xl border border-brand/30 bg-brand/5 py-3 text-center text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-brand transition-colors hover:bg-brand hover:text-white"
                 >
@@ -314,6 +279,7 @@ export function Header({
                 <li key={item.href} className="flex-shrink-0">
                   <Link
                     href={item.href}
+                    prefetch={false}
                     className="flex min-h-[44px] cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-brand"
                   >
                     <CategoryIcon slug={item.href.slice(1)} className="h-3 w-3" />

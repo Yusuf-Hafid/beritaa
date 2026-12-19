@@ -106,7 +106,75 @@ async function sendUnsubscribeEmail(
   return false;
 }
 
+/** Batalkan langganan langsung dari token (tautan GET maupun one-click POST). */
+async function unsubscribeWithToken(
+  token: string | null,
+): Promise<
+  | { ok: true }
+  | { ok: false; reason: 'invalid' | 'expired' | 'unavailable' | 'error' }
+> {
+  const verified = verifyNewsletterToken(token, 'unsubscribe');
+  if (!verified.ok) return { ok: false, reason: verified.reason };
+
+  if (!isSupabaseAdminConfigured()) return { ok: false, reason: 'unavailable' };
+
+  const supabase = createAdminClient();
+  try {
+    const { error } = await supabase
+      .from('newsletter_subscribers')
+      .delete()
+      .eq('email', verified.payload.email);
+    if (error) {
+      if (isMissingTable(error)) return { ok: false, reason: 'unavailable' };
+      console.error('[newsletter/unsubscribe] delete failed:', error.message);
+      return { ok: false, reason: 'error' };
+    }
+    console.log(
+      '[newsletter/unsubscribe] langganan dibatalkan untuk',
+      maskEmail(verified.payload.email),
+    );
+    return { ok: true };
+  } catch (error) {
+    console.error(
+      '[newsletter/unsubscribe] unexpected delete error:',
+      error instanceof Error ? error.message : 'unknown',
+    );
+    return { ok: false, reason: 'error' };
+  }
+}
+
 export async function POST(request: Request) {
+  let target: URL;
+  try {
+    target = new URL(request.url);
+  } catch {
+    return fail('invalid_request', 400);
+  }
+
+  // RFC 8058 one-click unsubscribe: mail client mengirim POST ke URL token
+  // pada header List-Unsubscribe (tanpa body JSON/email dari pengguna).
+  const token = target.searchParams.get('token');
+  if (token) {
+    const result = await unsubscribeWithToken(token);
+    if (result.ok) {
+      return NextResponse.json(
+        { success: true, unsubscribed: true },
+        { status: 200 },
+      );
+    }
+    const status =
+      result.reason === 'unavailable'
+        ? 503
+        : result.reason === 'error'
+          ? 500
+          : 400;
+    const code =
+      result.reason === 'invalid' || result.reason === 'expired'
+        ? `token_${result.reason}`
+        : result.reason;
+    return fail(code, status);
+  }
+
   const retryAfter = ipLimiter.consume(getClientKey(request));
   if (retryAfter > 0) {
     return fail('rate_limited', 429, { 'Retry-After': String(retryAfter) });
@@ -219,35 +287,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(url, 303);
   };
 
-  const verified = verifyNewsletterToken(
-    target.searchParams.get('token'),
-    'unsubscribe',
-  );
-  if (!verified.ok) return redirect(verified.reason);
-
-  if (!isSupabaseAdminConfigured()) return redirect('unavailable');
-
-  const supabase = createAdminClient();
-  try {
-    const { error } = await supabase
-      .from('newsletter_subscribers')
-      .delete()
-      .eq('email', verified.payload.email);
-    if (error) {
-      if (isMissingTable(error)) return redirect('unavailable');
-      console.error('[newsletter/unsubscribe] delete failed:', error.message);
-      return redirect('error');
-    }
-    console.log(
-      '[newsletter/unsubscribe] langganan dibatalkan untuk',
-      maskEmail(verified.payload.email),
-    );
-    return redirect('success');
-  } catch (error) {
-    console.error(
-      '[newsletter/unsubscribe] unexpected delete error:',
-      error instanceof Error ? error.message : 'unknown',
-    );
-    return redirect('error');
-  }
+  const result = await unsubscribeWithToken(target.searchParams.get('token'));
+  if (result.ok) return redirect('success');
+  return redirect(result.reason);
 }

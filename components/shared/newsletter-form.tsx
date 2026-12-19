@@ -153,6 +153,9 @@ export function NewsletterForm() {
           t('Berlangganan Gratis')
         )}
       </button>
+      <p className="text-[0.6875rem] leading-relaxed text-muted-foreground">
+        {t('Ringkasan Harian · setiap hari, 06.00–06.59 WIB. Di luar WIB, waktu terima menyesuaikan zona waktu setempat. Pilih edisi lain di halaman Newsletter.')}
+      </p>
     </form>
   );
 }

@@ -7,28 +7,39 @@ import {
   createAdminClient,
   isSupabaseAdminConfigured,
 } from '@/utils/supabase/server';
-import { maskEmail, sendEmail } from '@/lib/mailer';
+import { maskEmail, redactEmails, sendEmail } from '@/lib/mailer';
 import {
+  buildListUnsubscribeHeaders,
   checkEditionSchedule,
   createNewsletterToken,
+  decideExistingSendClaim,
   editionFromCronSchedule,
-  isNewsletterTokenConfigured,
+  getNewsletterSiteUrl,
   getWibDateKey,
   getWibParts,
+  hashNewsletterEmail,
+  isNewsletterTokenConfigured,
   NEWSLETTER_SCHEDULES,
+  normalizeEditionList,
+  resolveEditionForSubscriber,
   SCHEDULE_GRACE_MINUTES,
   UNSUBSCRIBE_LINK_TTL_MS,
 } from '@/lib/newsletter';
+import {
+  getEditionDeliveryWindow,
+  type NewsletterEdition,
+} from '@/lib/newsletter-editions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const SITE_URL = 'https://kabarloka.vercel.app';
 const WEEKLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_PARAGRAPH_CHARS = 320;
+const DELIVERY_LOG_MIGRATION =
+  'supabase/migrations/20261219_create_newsletter_delivery_log.sql';
 
-type Edition = 'harian' | 'ekonomi' | 'mingguan';
+type Edition = NewsletterEdition;
 
 const EDITION_ALIASES: Record<string, Edition> = {
   harian: 'harian',
@@ -112,48 +123,32 @@ function isAuthorized(request: Request, secret: string): boolean {
 }
 
 function fail(code: string, status: number) {
-  return NextResponse.json({ error: code }, { status });
+  return NextResponse.json({ success: false, error: code }, { status });
 }
 
-/** Normalisasi daftar edisi (trim + lowercase) agar data lama tidak tergugurkan. */
-function normalizeEditionList(editions: unknown): string[] {
-  if (!Array.isArray(editions)) return [];
-  const result: string[] = [];
-  for (const item of editions) {
-    if (typeof item !== 'string') continue;
-    const normalized = item.trim().toLowerCase();
-    if (normalized && !result.includes(normalized)) result.push(normalized);
-  }
-  return result;
+function isMissingTable(error: {
+  code?: string;
+  message?: string;
+} | null): boolean {
+  return Boolean(
+    error &&
+      (error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        /schema cache/i.test(error.message ?? '')),
+  );
 }
 
-function resolveEditionForSubscriber(
-  editions: unknown,
-  targetEdition: Edition | null,
-): Edition {
-  if (targetEdition) return targetEdition;
-  const list = normalizeEditionList(editions);
-  if (list.includes('harian')) return 'harian';
-  if (list.includes('ekonomi')) return 'ekonomi';
-  if (list.includes('mingguan')) return 'mingguan';
-  return 'harian';
+function scheduleWindowLabel(edition: Edition): string {
+  return getEditionDeliveryWindow(edition, SCHEDULE_GRACE_MINUTES).windowLabel;
 }
 
 async function loadArticlePool(): Promise<{
   articles: Article[];
   rawCount: number;
 }> {
-  try {
-    const all = await getAllNewsArticles('id');
-    const articles = all.filter(isPublishableArticle);
-    return { articles, rawCount: all.length };
-  } catch (error) {
-    console.warn(
-      '[newsletter/send] gagal memuat artikel:',
-      error instanceof Error ? error.message : 'unknown',
-    );
-    return { articles: [], rawCount: 0 };
-  }
+  const all = await getAllNewsArticles('id');
+  const articles = all.filter(isPublishableArticle);
+  return { articles, rawCount: all.length };
 }
 
 function publishedTime(article: Article): number {
@@ -402,6 +397,15 @@ function buildDigestHtml(
   unsubscribeUrl?: string,
 ): string {
   const issueDate = ISSUE_DATE_FORMAT.format(new Date());
+  const scheduleInfo = NEWSLETTER_SCHEDULES[edition];
+  const deliveryWindow = getEditionDeliveryWindow(
+    edition,
+    SCHEDULE_GRACE_MINUTES,
+  );
+  const scheduleLine =
+    `Jadwal ${scheduleInfo.label}: ${scheduleInfo.wibDays}, ${scheduleInfo.wibTime} WIB. ` +
+    `Pengiriman otomatis dapat berlangsung pukul ${deliveryWindow.startLabel}–${deliveryWindow.endLabel} WIB; ` +
+    'di luar WIB menyesuaikan zona waktu setempat.';
   const list =
     articles.length > 0
       ? articles
@@ -463,6 +467,7 @@ function buildDigestHtml(
     '<tr><td class="email-pad" style="padding:26px 26px 18px;">' +
     '<p class="email-muted" style="margin:0 0 6px;font-size:12px;line-height:1.5;color:#6b7280;">' +
     escapeHtml(issueDate) +
+    ' · WIB' +
     '</p>' +
     '<p class="email-text" style="margin:0;font-size:15px;line-height:1.65;color:#333333;">' +
     intro +
@@ -472,7 +477,8 @@ function buildDigestHtml(
     '<tr><td class="email-footer" style="padding:16px 26px;background-color:#f4f4f5;">' +
     '<p class="email-footer-text" style="margin:0;color:#6b7280;font-size:12px;line-height:1.5;">' +
     'Anda menerima email ini karena berlangganan newsletter KABARLOKA. ' +
-    'Kami tidak membagikan alamat email Anda ke pihak ketiga.' +
+    'Kami tidak membagikan alamat email Anda ke pihak ketiga.<br />' +
+    escapeHtml(scheduleLine) +
     (unsubscribeUrl
       ? '<br /><a class="email-link" href="' +
         escapeHtml(unsubscribeUrl) +
@@ -492,10 +498,19 @@ function buildDigestText(
   heading: string,
   unsubscribeUrl?: string,
 ): string {
+  const scheduleInfo = NEWSLETTER_SCHEDULES[edition];
+  const deliveryWindow = getEditionDeliveryWindow(
+    edition,
+    SCHEDULE_GRACE_MINUTES,
+  );
+  const scheduleLine =
+    `Jadwal ${scheduleInfo.label}: ${scheduleInfo.wibDays}, ${scheduleInfo.wibTime} WIB. ` +
+    `Pengiriman otomatis dapat berlangsung pukul ${deliveryWindow.startLabel}–${deliveryWindow.endLabel} WIB; ` +
+    'di luar WIB menyesuaikan zona waktu setempat.';
   const lines: string[] = [
     'KABARLOKA',
     heading,
-    ISSUE_DATE_FORMAT.format(new Date()),
+    `${ISSUE_DATE_FORMAT.format(new Date())} · WIB`,
     '',
     EDITION_INTRO[edition],
     '',
@@ -524,6 +539,7 @@ function buildDigestText(
 
   lines.push(
     'Anda menerima email ini karena berlangganan newsletter KABARLOKA. Kami tidak membagikan alamat email Anda ke pihak ketiga.',
+    scheduleLine,
   );
   if (unsubscribeUrl) {
     lines.push(`Batalkan newsletter: ${unsubscribeUrl}`);
@@ -536,6 +552,9 @@ async function handle(request: Request) {
   const rawEdition = url.searchParams.get('edition');
   const previewParam = url.searchParams.get('preview');
   const isPreview = previewParam === '1' || previewParam === 'true';
+  const retryParam = url.searchParams.get('retry');
+  const isRetry =
+    !isPreview && (retryParam === '1' || retryParam?.trim().toLowerCase() === 'true');
 
   const cronSecret = process.env.CRON_SECRET?.trim() || '';
   const authorized = cronSecret ? isAuthorized(request, cronSecret) : false;
@@ -579,43 +598,51 @@ async function handle(request: Request) {
     }
   }
 
+  if (isRetry && isAll) {
+    return fail('edition_required', 400);
+  }
+
   const wibNow = getWibParts();
   console.log(
     `[newsletter/send] jadwal: edition=${targetEdition ?? 'all'}, sekarang=${wibNow.hour
       .toString()
       .padStart(2, '0')}:${wibNow.minute.toString().padStart(2, '0')} WIB (hari ${wibNow.weekday})${
       isCronRequest ? ', sumber=cron' : ''
-    }`,
+    }${isRetry ? ', mode=retry' : ''}`,
   );
 
-  if (!isPreview && targetEdition) {
+  if (!isPreview && !isRetry && targetEdition) {
     const schedule = NEWSLETTER_SCHEDULES[targetEdition];
+    const windowLabel = scheduleWindowLabel(targetEdition);
     const status = checkEditionSchedule(targetEdition, new Date());
     if (!status.onSchedule) {
       const detail =
         status.reason === 'wrong_day'
           ? `hari ini bukan ${schedule.wibDays}`
           : status.reason === 'too_early'
-            ? `belum masuk jam ${schedule.wibTime} WIB`
-            : `lewat ${SCHEDULE_GRACE_MINUTES} menit dari jam ${schedule.wibTime} WIB`;
+            ? `belum masuk jendela ${windowLabel}`
+            : `lewat jendela ${windowLabel}`;
       console.log(`[newsletter/send] ${targetEdition} dilewati: ${detail}.`);
       return NextResponse.json(
         {
-          success: true,
+          success: false,
+          error: 'outside_schedule',
           edition: targetEdition,
+          reason: status.reason,
+          scheduleWindow: windowLabel,
           total: 0,
           sent: 0,
           failed: 0,
           skipped: 0,
-          message: `Di luar jadwal edisi ${schedule.label} (${schedule.wibDays}, ${schedule.wibTime} WIB): ${detail}.`,
+          message: `Di luar jadwal edisi ${schedule.label} (${schedule.wibDays}, ${schedule.wibTime} WIB; jendela kirim ${windowLabel}): ${detail}. Gunakan ?retry=1 dengan otorisasi untuk kirim ulang manual.`,
         },
-        { status: 200 },
+        { status: 409 },
       );
     }
   }
 
   console.log(
-    `[newsletter/send] mulai: edition=${targetEdition ?? 'all'}${isPreview ? ' mode=preview' : ''}`,
+    `[newsletter/send] mulai: edition=${targetEdition ?? 'all'}${isPreview ? ' mode=preview' : ''}${isRetry ? ' mode=retry' : ''}`,
   );
 
   if (!isPreview && !isNewsletterTokenConfigured()) {
@@ -625,7 +652,25 @@ async function handle(request: Request) {
     return fail('unavailable', 503);
   }
 
-  const poolResult = await loadArticlePool();
+  let poolResult: { articles: Article[]; rawCount: number };
+  try {
+    poolResult = await loadArticlePool();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'unknown';
+    console.error(
+      '[newsletter/send] gagal memuat artikel:',
+      redactEmails(message),
+    );
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'article_pool_failed',
+        message:
+          'Gagal memuat artikel. Pengiriman dibatalkan dan tidak ada email yang dikirim.',
+      },
+      { status: 502 },
+    );
+  }
   const pool = poolResult.articles;
   console.log(
     `[newsletter/send] artikel kandidat: total=${poolResult.rawCount}, layak=${pool.length}, digugurkan=${Math.max(0, poolResult.rawCount - pool.length)}`,
@@ -715,44 +760,326 @@ async function handle(request: Request) {
     );
   }
 
-  // Deduplikasi kirim otomatis: satu edisi hanya sekali per tanggal WIB.
+  // Cache artikel per edisi agar pemilihan artikel konsisten untuk semua penerima.
+  const editionArticles = new Map<Edition, Article[]>();
+  const getArticlesForEdition = (edition: Edition): Article[] => {
+    const cached = editionArticles.get(edition);
+    if (cached) return cached;
+    const picked = pickArticles(pool, edition);
+    editionArticles.set(edition, picked);
+    return picked;
+  };
+
+  if (targetEdition && getArticlesForEdition(targetEdition).length === 0) {
+    console.warn(
+      `[newsletter/send] tidak ada artikel layak untuk edisi ${targetEdition}; pengiriman dibatalkan.`,
+    );
+    return NextResponse.json(
+      {
+        success: false,
+        error: 'no_articles',
+        edition: targetEdition,
+        total: subscribers.length,
+        sent: 0,
+        failed: 0,
+        skipped: subscribers.length,
+        pool: pool.length,
+        message:
+          'Tidak ada artikel yang layak untuk edisi ini; tidak ada email yang dikirim.',
+      },
+      { status: 503 },
+    );
+  }
+
   const sendDate = getWibDateKey();
-  let dedupeClaimed = false;
+  const siteUrl = getNewsletterSiteUrl();
+
+  // Log per penerima: hanya hash email yang disimpan, dipakai untuk melewati
+  // penerima yang sudah sukses saat retry/pemulihan klaim.
+  let deliveryLogReady = true;
+  const sentHashes = new Set<string>();
+  {
+    const deliveryBase = supabase
+      .from('newsletter_delivery_log')
+      .select('edition, email_hash, status')
+      .eq('send_date', sendDate);
+    const { data: deliveryRows, error: deliveryReadError } = targetEdition
+      ? await deliveryBase.eq('edition', targetEdition)
+      : await deliveryBase;
+    if (deliveryReadError) {
+      if (isMissingTable(deliveryReadError)) {
+        deliveryLogReady = false;
+        console.warn(
+          `[newsletter/send] tabel newsletter_delivery_log belum tersedia; pelacakan per penerima nonaktif. Jalankan ${DELIVERY_LOG_MIGRATION}.`,
+        );
+      } else {
+        console.error(
+          '[newsletter/send] gagal membaca newsletter_delivery_log:',
+          deliveryReadError.message,
+        );
+        return fail('server_error', 500);
+      }
+    } else {
+      const rows = (deliveryRows ?? []) as {
+        edition?: unknown;
+        email_hash?: unknown;
+        status?: unknown;
+      }[];
+      for (const row of rows) {
+        if (
+          row?.status !== 'sent' ||
+          typeof row.edition !== 'string' ||
+          typeof row.email_hash !== 'string'
+        ) {
+          continue;
+        }
+        sentHashes.add(`${row.edition}:${row.email_hash}`);
+      }
+    }
+  }
+
+  // Klaim dedupe edisi+tanggal WIB dengan penanganan klaim basi dan retry manual.
+  let claimId: string | null = null;
+  let claimClaimedAt: string | null = null;
+  let takeover: 'stale_claim_taken_over' | 'manual_retry' | null = null;
+
   if (targetEdition) {
-    const { error: claimError } = await supabase
+    const { data: rawClaim, error: readClaimError } = await supabase
       .from('newsletter_send_log')
-      .insert({ edition: targetEdition, send_date: sendDate });
-    if (claimError) {
-      if (claimError.code === '23505') {
+      .select('id, claimed_at, finished_at, sent, failed')
+      .eq('edition', targetEdition)
+      .eq('send_date', sendDate)
+      .maybeSingle();
+
+    if (readClaimError) {
+      if (isMissingTable(readClaimError)) {
+        console.warn(
+          '[newsletter/send] tabel newsletter_send_log belum tersedia; dedupe edisi dilewati.',
+        );
+      } else {
+        console.error(
+          '[newsletter/send] gagal membaca newsletter_send_log:',
+          readClaimError.message,
+        );
+        return fail('server_error', 500);
+      }
+    } else if (!rawClaim) {
+      const { data: inserted, error: insertError } = await supabase
+        .from('newsletter_send_log')
+        .insert({
+          edition: targetEdition,
+          send_date: sendDate,
+          claimed_at: new Date().toISOString(),
+        })
+        .select('id, claimed_at')
+        .single();
+      if (insertError) {
+        if (insertError.code === '23505') {
+          console.warn(
+            `[newsletter/send] klaim ${targetEdition} ${sendDate} dibuat proses lain; dilewati.`,
+          );
+          return NextResponse.json(
+            {
+              success: false,
+              skippedByDedupe: true,
+              duplicate: true,
+              error: 'send_in_progress',
+              edition: targetEdition,
+              total: subscribers.length,
+              sent: 0,
+              failed: 0,
+              skipped: subscribers.length,
+              message: `Klaim pengiriman ${targetEdition} tanggal ${sendDate} (WIB) baru saja dibuat proses lain.`,
+            },
+            { status: 409 },
+          );
+        }
+        if (isMissingTable(insertError)) {
+          console.warn(
+            '[newsletter/send] tabel newsletter_send_log belum tersedia; dedupe edisi dilewati.',
+          );
+        } else {
+          console.error(
+            '[newsletter/send] gagal membuat klaim newsletter_send_log:',
+            insertError.message,
+          );
+          return fail('server_error', 500);
+        }
+      } else if (inserted) {
+        const insertedRow = inserted as { id: string; claimed_at: string };
+        claimId = insertedRow.id;
+        claimClaimedAt = insertedRow.claimed_at;
+      }
+    } else {
+      const claim = rawClaim as {
+        id: string;
+        claimed_at: string;
+        finished_at: string | null;
+        sent: number | null;
+        failed: number | null;
+      };
+      const action = decideExistingSendClaim(claim, { retry: isRetry });
+
+      if (action === 'in_progress') {
         console.log(
-          `[newsletter/send] ${targetEdition} ${sendDate} sudah dikirim; duplikat dilewati.`,
+          `[newsletter/send] ${targetEdition} ${sendDate} sedang diproses; klaim aktif dilewati.`,
         );
         return NextResponse.json(
           {
-            success: true,
+            success: false,
+            skippedByDedupe: true,
+            duplicate: true,
+            error: 'send_in_progress',
             edition: targetEdition,
             total: subscribers.length,
             sent: 0,
             failed: 0,
             skipped: subscribers.length,
+            message: `Pengiriman ${targetEdition} tanggal ${sendDate} (WIB) sedang berjalan.`,
+          },
+          { status: 409 },
+        );
+      }
+
+      if (action === 'already_sent') {
+        console.log(
+          `[newsletter/send] ${targetEdition} ${sendDate} sudah selesai; duplikat dilewati.`,
+        );
+        return NextResponse.json(
+          {
+            success: true,
+            skippedByDedupe: true,
             duplicate: true,
-            message: `Edisi ${targetEdition} tanggal ${sendDate} (WIB) sudah dikirim.`,
+            edition: targetEdition,
+            date: sendDate,
+            total: subscribers.length,
+            sent: 0,
+            failed: 0,
+            skipped: subscribers.length,
+            message: `Edisi ${targetEdition} tanggal ${sendDate} (WIB) sudah diproses. Gunakan ?retry=1 dengan otorisasi untuk mencoba ulang penerima yang gagal.`,
           },
           { status: 200 },
         );
       }
-      console.warn(
-        '[newsletter/send] deduplikasi dilewati (tabel newsletter_send_log belum siap):',
-        claimError.message,
+
+      // action === 'takeover_stale' atau 'takeover_retry'
+      const previousRunWasCleanlyEmpty =
+        Boolean(claim.finished_at) && Number(claim.sent ?? 0) === 0;
+      if (!deliveryLogReady && !previousRunWasCleanlyEmpty) {
+        console.error(
+          '[newsletter/send] retry/pemulihan ditolak: newsletter_delivery_log belum tersedia sehingga penerima yang sudah sukses tidak dapat dipastikan.',
+        );
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'delivery_log_unavailable',
+            edition: targetEdition,
+            message: `Tabel newsletter_delivery_log belum tersedia. Jalankan ${DELIVERY_LOG_MIGRATION} sebelum mencoba ulang agar tidak ada pengiriman ganda.`,
+          },
+          { status: 503 },
+        );
+      }
+
+      const baseUpdate = supabase
+        .from('newsletter_send_log')
+        .update({
+          claimed_at: new Date().toISOString(),
+          finished_at: null,
+          sent: 0,
+          failed: 0,
+        })
+        .eq('id', claim.id)
+        .eq('claimed_at', claim.claimed_at);
+      const guardedUpdate =
+        action === 'takeover_retry' && claim.finished_at
+          ? baseUpdate.eq('finished_at', claim.finished_at)
+          : baseUpdate.is('finished_at', null);
+      const { data: taken, error: takeoverError } = await guardedUpdate
+        .select('id, claimed_at')
+        .maybeSingle();
+      if (takeoverError) {
+        console.error(
+          '[newsletter/send] gagal mengambil alih klaim newsletter_send_log:',
+          takeoverError.message,
+        );
+        return fail('server_error', 500);
+      }
+      if (!taken) {
+        return NextResponse.json(
+          {
+            success: false,
+            skippedByDedupe: true,
+            duplicate: true,
+            error: 'send_in_progress',
+            edition: targetEdition,
+            total: subscribers.length,
+            sent: 0,
+            failed: 0,
+            skipped: subscribers.length,
+            message: `Klaim pengiriman ${targetEdition} tanggal ${sendDate} (WIB) diambil proses lain.`,
+          },
+          { status: 409 },
+        );
+      }
+      const takenRow = taken as { id: string; claimed_at: string };
+      claimId = takenRow.id;
+      claimClaimedAt = takenRow.claimed_at;
+      takeover =
+        action === 'takeover_stale' ? 'stale_claim_taken_over' : 'manual_retry';
+      console.log(
+        `[newsletter/send] klaim ${targetEdition} ${sendDate} diambil alih (${action}).`,
       );
-    } else {
-      dedupeClaimed = true;
+    }
+  }
+
+  async function recordDelivery(input: {
+    edition: Edition;
+    emailHash: string;
+    status: 'sent' | 'failed';
+    attempts: number;
+    errorCode: string | null;
+    sentAt: string | null;
+  }): Promise<void> {
+    if (!deliveryLogReady) return;
+    try {
+      const { error } = await supabase.from('newsletter_delivery_log').upsert(
+        {
+          edition: input.edition,
+          send_date: sendDate,
+          email_hash: input.emailHash,
+          status: input.status,
+          attempts: input.attempts,
+          error_code: input.errorCode,
+          sent_at: input.sentAt,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'edition,send_date,email_hash' },
+      );
+      if (error) {
+        if (isMissingTable(error)) {
+          deliveryLogReady = false;
+          console.warn(
+            `[newsletter/send] tabel newsletter_delivery_log belum tersedia saat mencatat status; pelacakan per penerima dihentikan. Jalankan ${DELIVERY_LOG_MIGRATION}.`,
+          );
+        } else {
+          console.warn(
+            '[newsletter/send] gagal mencatat status pengiriman per penerima:',
+            error.message,
+          );
+        }
+      }
+    } catch (error) {
+      console.warn(
+        '[newsletter/send] error tak terduga saat mencatat status pengiriman:',
+        error instanceof Error ? redactEmails(error.message) : 'unknown',
+      );
     }
   }
 
   let sent = 0;
   let failed = 0;
   let skipped = 0;
+  let alreadySent = 0;
   const errors: string[] = [];
 
   for (const sub of subscribers) {
@@ -767,10 +1094,17 @@ async function handle(request: Request) {
       sub.editions,
       targetEdition,
     );
+    const emailHash = hashNewsletterEmail(email);
+    const deliveryKey = `${subscriberEdition}:${emailHash}`;
+    if (sentHashes.has(deliveryKey)) {
+      skipped += 1;
+      alreadySent += 1;
+      continue;
+    }
     const meta = EDITION_META[subscriberEdition];
 
     try {
-      const articles = pickArticles(pool, subscriberEdition);
+      const articles = getArticlesForEdition(subscriberEdition);
       if (articles.length === 0) {
         skipped += 1;
         console.warn(
@@ -791,7 +1125,7 @@ async function handle(request: Request) {
         );
         continue;
       }
-      const unsubscribeUrl = `${SITE_URL}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
+      const unsubscribeUrl = `${siteUrl}/api/newsletter/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
       const html = buildDigestHtml(
         articles,
         subscriberEdition,
@@ -809,67 +1143,125 @@ async function handle(request: Request) {
         subject: meta.subject,
         html,
         text,
+        headers: buildListUnsubscribeHeaders(unsubscribeUrl),
       });
 
       if (result.ok) {
         sent += 1;
+        sentHashes.add(deliveryKey);
+        await recordDelivery({
+          edition: subscriberEdition,
+          emailHash,
+          status: 'sent',
+          attempts: result.attempts ?? 1,
+          errorCode: null,
+          sentAt: new Date().toISOString(),
+        });
       } else {
         failed += 1;
+        const code = result.code ?? 'SMTP_ERROR';
+        const transientNote = result.transient ? ' (sementara)' : '';
+        const attemptsNote = result.attempts
+          ? ` [${result.attempts} percobaan]`
+          : '';
         errors.push(
-          `${email}: ${result.error ?? 'unknown'}${result.code ? ` [${result.code}]` : ''}`,
+          `${maskEmail(email)}: ${code}${transientNote}${attemptsNote}`,
         );
+        console.error(
+          `[newsletter/send] gagal mengirim ke ${maskEmail(email)}: ${code}${transientNote}${attemptsNote}.`,
+        );
+        await recordDelivery({
+          edition: subscriberEdition,
+          emailHash,
+          status: 'failed',
+          attempts: result.attempts ?? 1,
+          errorCode: code,
+          sentAt: null,
+        });
       }
     } catch (error) {
       failed += 1;
       const message = error instanceof Error ? error.message : 'unknown error';
-      errors.push(`${email}: ${message}`);
+      errors.push(`${maskEmail(email)}: UNEXPECTED`);
       console.error(
         '[newsletter/send] error tak terduga untuk',
         maskEmail(email),
-        message,
+        redactEmails(message),
+      );
+      await recordDelivery({
+        edition: subscriberEdition,
+        emailHash,
+        status: 'failed',
+        attempts: 1,
+        errorCode: 'UNEXPECTED',
+        sentAt: null,
+      });
+    }
+  }
+
+  if (claimId && claimClaimedAt) {
+    const { data: updatedRows, error: updateError } = await supabase
+      .from('newsletter_send_log')
+      .update({
+        sent: sentHashes.size,
+        failed,
+        finished_at: new Date().toISOString(),
+      })
+      .eq('id', claimId)
+      .eq('claimed_at', claimClaimedAt)
+      .select('id');
+    if (updateError) {
+      console.warn(
+        '[newsletter/send] gagal memperbarui log kirim:',
+        updateError.message,
+      );
+    } else if (!updatedRows || updatedRows.length === 0) {
+      console.warn(
+        '[newsletter/send] klaim newsletter_send_log berubah sebelum selesai; status akhir tidak tersimpan.',
       );
     }
   }
 
-  if (dedupeClaimed && targetEdition) {
-    if (sent === 0) {
-      // Tidak ada email terkirim: lepas klaim agar bisa dicoba ulang.
-      await supabase
-        .from('newsletter_send_log')
-        .delete()
-        .eq('edition', targetEdition)
-        .eq('send_date', sendDate);
-    } else {
-      const { error: updateError } = await supabase
-        .from('newsletter_send_log')
-        .update({ sent, failed, finished_at: new Date().toISOString() })
-        .eq('edition', targetEdition)
-        .eq('send_date', sendDate);
-      if (updateError) {
-        console.warn(
-          '[newsletter/send] gagal memperbarui log kirim:',
-          updateError.message,
-        );
-      }
-    }
-  }
+  const allAlreadySent =
+    sent === 0 && failed === 0 && alreadySent > 0 && skipped === alreadySent;
+  const allSkipped =
+    sent === 0 && failed === 0 && skipped > 0 && !allAlreadySent;
+  const success = failed === 0 && !allSkipped;
+  const responseStatus = failed > 0 ? 500 : allSkipped ? 503 : 200;
 
   console.log(
-    `[newsletter/send] selesai: edition=${targetEdition ?? 'all'} pelanggan=${subscribers.length} kandidatArtikel=${pool.length} sent=${sent} failed=${failed} skipped=${skipped}`,
+    `[newsletter/send] selesai: edition=${targetEdition ?? 'all'} pelanggan=${subscribers.length} kandidatArtikel=${pool.length} sent=${sent} failed=${failed} skipped=${skipped} alreadySent=${alreadySent}${takeover ? ` takeover=${takeover}` : ''}`,
   );
 
   return NextResponse.json(
     {
-      success: true,
+      success,
       edition: targetEdition ?? 'all',
+      date: sendDate,
       total: subscribers.length,
       sent,
       failed,
       skipped,
+      alreadySent,
       pool: pool.length,
+      ...(takeover ? { takeover } : {}),
+      ...(isRetry ? { retry: true } : {}),
+      ...(failed > 0
+        ? { error: 'send_failed' }
+        : allSkipped
+          ? { error: 'no_articles_sent' }
+          : {}),
+      message:
+        failed > 0
+          ? 'Sebagian atau seluruh email gagal dikirim. Periksa errors lalu coba ulang dengan ?retry=1.'
+          : allAlreadySent
+            ? 'Semua penerima pada edisi ini sudah sukses menerima email; tidak ada yang dikirim ulang.'
+            : allSkipped
+              ? 'Tidak ada email yang terkirim.'
+              : undefined,
       errors: errors.length > 0 ? errors : undefined,
     },
-    { status: 200 },
+    { status: responseStatus },
   );
 }
 

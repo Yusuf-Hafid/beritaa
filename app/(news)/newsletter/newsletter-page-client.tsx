@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -12,11 +13,19 @@ import {
 } from 'lucide-react';
 import { Container } from '@/components/ui/container';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
-import { NewsletterForm } from './newsletter-form';
+import {
+  NewsletterForm,
+  NEWSLETTER_EDITION_SCHEDULE_LABELS,
+} from './newsletter-form';
 import { UnsubscribeForm } from './unsubscribe-form';
 import { useI18n } from '@/components/providers/language-provider';
+import {
+  NEWSLETTER_EDITION_OPTIONS,
+  getNextEditionOccurrence,
+  type NewsletterEdition,
+} from '@/lib/newsletter-editions';
 
-export type NewsletterEditionId = 'harian' | 'ekonomi' | 'mingguan';
+export type NewsletterEditionId = NewsletterEdition;
 
 export interface SubscriberCounts {
   total: number;
@@ -41,35 +50,6 @@ const NOTICE_MESSAGES: Record<string, { ok: boolean; text: string }> = {
   'unsubscribe:unavailable': { ok: false, text: 'Layanan newsletter belum tersedia. Coba lagi nanti.' },
 };
 
-const editions: {
-  id: NewsletterEditionId;
-  title: string;
-  schedule: string;
-  description: string;
-}[] = [
-  {
-    id: 'harian',
-    title: 'Ringkasan Harian',
-    schedule: 'Setiap hari, 06.00 WIB',
-    description:
-      'Sepuluh berita paling penting dalam satu email singkat — cocok dibaca sambil sarapan.',
-  },
-  {
-    id: 'ekonomi',
-    title: 'Ekonomi & Pasar',
-    schedule: 'Senin–Jumat, 07.30 WIB',
-    description:
-      'Pergerakan indeks, kebijakan fiskal, dan konteks data yang jarang dijelaskan media lain.',
-  },
-  {
-    id: 'mingguan',
-    title: 'Analisis Mingguan',
-    schedule: 'Sabtu, 09.00 WIB',
-    description:
-      'Satu tulisan panjang dari meja redaksi: liputan mendalam, wawancara, dan data terbuka.',
-  },
-];
-
 const numberFormat = new Intl.NumberFormat('id-ID');
 const COUNT_TOKEN = /[\d.,]+\+?/;
 
@@ -86,10 +66,41 @@ export function NewsletterPageClient({
   counts,
   initialNotice = null,
 }: NewsletterPageClientProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const notice = initialNotice
     ? NOTICE_MESSAGES[`${initialNotice.type}:${initialNotice.status}`]
     : undefined;
+  const [localSchedules, setLocalSchedules] = useState<Record<
+    NewsletterEditionId,
+    string
+  > | null>(null);
+
+  // Dihitung setelah mount agar tidak terjadi hydration mismatch: jam lokal
+  // hanya diketahui dari zona waktu perangkat pembaca.
+  useEffect(() => {
+    const now = new Date();
+    const next = {} as Record<NewsletterEditionId, string>;
+    for (const edition of NEWSLETTER_EDITION_OPTIONS) {
+      const occurrence = getNextEditionOccurrence(edition.id, now);
+      try {
+        next[edition.id] = new Intl.DateTimeFormat(
+          lang === 'id' ? 'id-ID' : lang,
+          {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+            timeZoneName: 'short',
+          },
+        ).format(occurrence);
+      } catch {
+        next[edition.id] = occurrence.toLocaleString();
+      }
+    }
+    setLocalSchedules(next);
+  }, [lang]);
 
   return (
     <>
@@ -222,6 +233,9 @@ export function NewsletterPageClient({
                     <strong className="font-semibold text-foreground">{t('Luar negeri:')}</strong>{' '}
                     {t('waktu terima di kotak masuk mengikuti konversi zona waktu setempat/perangkat masing-masing dari jadwal WIB (UTC+7). Tanggal dan hari setempat bisa berbeda jika selisih zona waktu melewati pergantian hari WIB.')}
                   </span>
+                  <span className="mt-1 block">
+                    {t('Pengiriman otomatis dapat berlangsung kapan saja dalam jendela jadwal WIB: Harian setiap hari 06.00–06.59, Ekonomi & Pasar Senin–Jumat 07.00–07.59 (tidak terbit Sabtu–Minggu), Analisis Mingguan setiap Sabtu 09.00–09.59. Penjadwal platform dapat menunda eksekusi hingga akhir jam.')}
+                  </span>
                 </span>
               </p>
             </div>
@@ -232,21 +246,27 @@ export function NewsletterPageClient({
               {t('Edisi yang tersedia')}
             </h2>
             <div className="mt-4 space-y-3">
-              {editions.map((edition) => (
+              {NEWSLETTER_EDITION_OPTIONS.map((edition) => (
                 <div
-                  key={edition.title}
+                  key={edition.id}
                   className="rounded-xl border border-border bg-card p-5 shadow-card"
                 >
                   <h3 className="font-serif text-base font-bold text-foreground">
-                    {t(edition.title)}
+                    {t(edition.label)}
                   </h3>
                   <p className="mt-1 flex items-center gap-1.5 text-[0.6875rem] font-bold uppercase tracking-[0.08em] text-brand">
-                    <Clock3 className="h-3 w-3" aria-hidden />
-                    {t(edition.schedule)}
+                    <Clock3 className="h-3 w-3 shrink-0" aria-hidden />
+                    {t(NEWSLETTER_EDITION_SCHEDULE_LABELS[edition.id])}
                   </p>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                     {t(edition.description)}
                   </p>
+                  {localSchedules && (
+                    <p className="mt-1.5 break-words text-xs text-muted-foreground">
+                      {t('Waktu setempat Anda (perkiraan):')}{' '}
+                      {localSchedules[edition.id]}
+                    </p>
+                  )}
                   {counts && (
                     <p className="mt-2 text-xs text-muted-foreground">
                       {withCount(t('84.200 pembaca'), counts.editions[edition.id])}

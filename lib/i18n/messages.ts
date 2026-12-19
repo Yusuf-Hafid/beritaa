@@ -146,6 +146,23 @@ export const SOURCE_MESSAGES: string[] = [
   'Berlangganan Gratis',
   'Terima kasih! Anda telah berlangganan newsletter KABARLOKA.',
   'Langganan Newsletter',
+  'Jadwal pengiriman edisi',
+  'Jadwal pengiriman semua edisi berpatokan pada WIB (UTC+7).',
+  'Indonesia:',
+  'WIB (UTC+7) sesuai jam terbit, WITA (UTC+8) +1 jam, WIT (UTC+9) +2 jam.',
+  'Luar negeri:',
+  'waktu terima di kotak masuk mengikuti konversi zona waktu setempat/perangkat masing-masing dari jadwal WIB (UTC+7). Tanggal dan hari setempat bisa berbeda jika selisih zona waktu melewati pergantian hari WIB.',
+  'Pengiriman otomatis dapat berlangsung kapan saja dalam jam jadwal WIB: Harian 06.00–06.59, Ekonomi & Pasar 07.00–07.59, Analisis Mingguan 09.00–09.59. Penjadwal platform dapat menunda eksekusi hingga akhir jam.',
+  'Waktu setempat Anda (perkiraan):',
+  'Gratis. Langganan aktif setelah verifikasi email. Berhenti kapan saja lewat tautan di setiap email.',
+  'Jadwal mengikuti WIB (UTC+7). Di luar WIB, waktu terima menyesuaikan zona waktu setempat. Pengiriman otomatis dapat berlangsung dalam jam jadwal WIB.',
+  'Ringkasan Harian · setiap hari, 06.00–06.59 WIB. Pilih edisi lain di halaman Newsletter.',
+  'Setiap hari, 06.00–06.59 WIB',
+  'Senin–Jumat, 07.00–07.59 WIB · tidak terbit Sabtu–Minggu',
+  'Setiap Sabtu, 09.00–09.59 WIB',
+  'Pengiriman otomatis dapat berlangsung kapan saja dalam jendela jadwal WIB: Harian setiap hari 06.00–06.59, Ekonomi & Pasar Senin–Jumat 07.00–07.59 (tidak terbit Sabtu–Minggu), Analisis Mingguan setiap Sabtu 09.00–09.59. Penjadwal platform dapat menunda eksekusi hingga akhir jam.',
+  'Jadwal mengikuti WIB (UTC+7). Di luar WIB, waktu terima menyesuaikan zona waktu setempat. Pengiriman otomatis dapat berlangsung dalam jendela jadwal WIB yang tertera pada tiap edisi.',
+  'Ringkasan Harian · setiap hari, 06.00–06.59 WIB. Di luar WIB, waktu terima menyesuaikan zona waktu setempat. Pilih edisi lain di halaman Newsletter.',
 ];
 
 /** Terjemahan Inggris (manual). */
@@ -295,6 +312,34 @@ export const ENGLISH_MESSAGES: Record<string, string> = {
   'Berlangganan Gratis': 'Subscribe Free',
   'Terima kasih! Anda telah berlangganan newsletter KABARLOKA.': 'Thank you! You have subscribed to the KABARLOKA newsletter.',
   'Langganan Newsletter': 'Newsletter Subscription',
+  'Jadwal pengiriman edisi': 'Edition delivery schedule',
+  'Jadwal pengiriman semua edisi berpatokan pada WIB (UTC+7).':
+    'All edition schedules are based on WIB (UTC+7).',
+  'Indonesia:': 'Indonesia:',
+  'WIB (UTC+7) sesuai jam terbit, WITA (UTC+8) +1 jam, WIT (UTC+9) +2 jam.':
+    'WIB (UTC+7) follows the published time; WITA (UTC+8) +1 hour, WIT (UTC+9) +2 hours.',
+  'Luar negeri:': 'Outside Indonesia:',
+  'waktu terima di kotak masuk mengikuti konversi zona waktu setempat/perangkat masing-masing dari jadwal WIB (UTC+7). Tanggal dan hari setempat bisa berbeda jika selisih zona waktu melewati pergantian hari WIB.':
+    'delivery time in your inbox follows the conversion of the WIB (UTC+7) schedule to your local/device time zone. Local dates and days may differ when the time difference crosses the WIB date line.',
+  'Pengiriman otomatis dapat berlangsung kapan saja dalam jam jadwal WIB: Harian 06.00–06.59, Ekonomi & Pasar 07.00–07.59, Analisis Mingguan 09.00–09.59. Penjadwal platform dapat menunda eksekusi hingga akhir jam.':
+    'Automatic delivery may occur at any time within the WIB schedule hour: Daily 06.00–06.59, Economy & Markets 07.00–07.59, Weekly Analysis 09.00–09.59. The platform scheduler may delay execution until the end of the hour.',
+  'Waktu setempat Anda (perkiraan):': 'Your local time (estimated):',
+  'Gratis. Langganan aktif setelah verifikasi email. Berhenti kapan saja lewat tautan di setiap email.':
+    'Free. Subscription activates after email verification. Unsubscribe anytime via the link in every email.',
+  'Jadwal mengikuti WIB (UTC+7). Di luar WIB, waktu terima menyesuaikan zona waktu setempat. Pengiriman otomatis dapat berlangsung dalam jam jadwal WIB.':
+    'Schedules follow WIB (UTC+7). Outside WIB, delivery time adjusts to your local time zone. Automatic delivery may occur at any time within the scheduled WIB hour.',
+  'Ringkasan Harian · setiap hari, 06.00–06.59 WIB. Pilih edisi lain di halaman Newsletter.':
+    'Daily Briefing · every day, 06.00–06.59 WIB. Choose other editions on the Newsletter page.',
+  'Setiap hari, 06.00–06.59 WIB': 'Every day, 06.00–06.59 WIB',
+  'Senin–Jumat, 07.00–07.59 WIB · tidak terbit Sabtu–Minggu':
+    'Mon–Fri, 07.00–07.59 WIB · not published Sat–Sun',
+  'Setiap Sabtu, 09.00–09.59 WIB': 'Every Saturday, 09.00–09.59 WIB',
+  'Pengiriman otomatis dapat berlangsung kapan saja dalam jendela jadwal WIB: Harian setiap hari 06.00–06.59, Ekonomi & Pasar Senin–Jumat 07.00–07.59 (tidak terbit Sabtu–Minggu), Analisis Mingguan setiap Sabtu 09.00–09.59. Penjadwal platform dapat menunda eksekusi hingga akhir jam.':
+    'Automatic delivery may occur at any time within the WIB schedule window: Daily every day 06.00–06.59, Economy & Markets Mon–Fri 07.00–07.59 (not published Sat–Sun), Weekly Analysis every Saturday 09.00–09.59. The platform scheduler may delay execution until the end of the hour.',
+  'Jadwal mengikuti WIB (UTC+7). Di luar WIB, waktu terima menyesuaikan zona waktu setempat. Pengiriman otomatis dapat berlangsung dalam jendela jadwal WIB yang tertera pada tiap edisi.':
+    'Schedules follow WIB (UTC+7). Outside WIB, delivery time adjusts to your local time zone. Automatic delivery may occur within the WIB schedule window shown for each edition.',
+  'Ringkasan Harian · setiap hari, 06.00–06.59 WIB. Di luar WIB, waktu terima menyesuaikan zona waktu setempat. Pilih edisi lain di halaman Newsletter.':
+    'Daily Briefing · every day, 06.00–06.59 WIB. Outside WIB, delivery time adjusts to your local time zone. Choose other editions on the Newsletter page.',
 };
 
 const DICTIONARY_TTL = 24 * 60 * 60_000;

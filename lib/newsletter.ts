@@ -1,13 +1,21 @@
 import crypto from 'node:crypto';
 import { Resolver } from 'node:dns/promises';
+import {
+  NEWSLETTER_EDITIONS,
+  NEWSLETTER_SCHEDULES,
+  SCHEDULE_GRACE_MINUTES,
+  WIB_OFFSET_MS,
+  type NewsletterEdition,
+  type NewsletterScheduleInfo,
+} from './newsletter-editions';
 
-export type NewsletterEdition = 'harian' | 'ekonomi' | 'mingguan';
-
-export const NEWSLETTER_EDITIONS: readonly NewsletterEdition[] = [
-  'harian',
-  'ekonomi',
-  'mingguan',
-];
+export {
+  NEWSLETTER_EDITIONS,
+  NEWSLETTER_SCHEDULES,
+  SCHEDULE_GRACE_MINUTES,
+  WIB_OFFSET_MS,
+};
+export type { NewsletterEdition, NewsletterScheduleInfo };
 
 export const MAX_EMAIL_LENGTH = 254;
 
@@ -192,6 +200,31 @@ export function normalizeEditions(value: unknown): NewsletterEdition[] {
     }
   }
   return NEWSLETTER_EDITIONS.filter((edition) => picked.has(edition));
+}
+
+/** Normalisasi daftar edisi (trim + lowercase) agar data lama tidak tergugurkan. */
+export function normalizeEditionList(editions: unknown): string[] {
+  if (!Array.isArray(editions)) return [];
+  const result: string[] = [];
+  for (const item of editions) {
+    if (typeof item !== 'string') continue;
+    const normalized = item.trim().toLowerCase();
+    if (normalized && !result.includes(normalized)) result.push(normalized);
+  }
+  return result;
+}
+
+/** Pilih edisi yang relevan untuk seorang pelanggan saat target edisi tidak diisi. */
+export function resolveEditionForSubscriber(
+  editions: unknown,
+  targetEdition: NewsletterEdition | null,
+): NewsletterEdition {
+  if (targetEdition) return targetEdition;
+  const list = normalizeEditionList(editions);
+  if (list.includes('harian')) return 'harian';
+  if (list.includes('ekonomi')) return 'ekonomi';
+  if (list.includes('mingguan')) return 'mingguan';
+  return 'harian';
 }
 
 export interface RateLimiter {
@@ -422,6 +455,33 @@ export function getSiteOrigin(request: Request): string {
   }
 }
 
+/**
+ * URL situs untuk tautan di dalam email (misalnya unsubscribe). Dibaca dari
+ * env agar preview/staging tidak selalu mengarah ke produksi; fallback ke
+ * domain produksi bila env belum diisi atau tidak valid.
+ */
+export function getNewsletterSiteUrl(): string {
+  const candidates = [
+    process.env.NEWSLETTER_SITE_URL,
+    process.env.SITE_URL,
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.NEXT_PUBLIC_APP_URL,
+  ];
+  for (const candidate of candidates) {
+    const trimmed = candidate?.trim();
+    if (!trimmed) continue;
+    try {
+      const url = new URL(trimmed);
+      if (url.protocol === 'https:' || url.protocol === 'http:') {
+        return url.origin;
+      }
+    } catch {
+      // coba kandidat env berikutnya
+    }
+  }
+  return 'https://kabarloka.vercel.app';
+}
+
 export function buildConfirmUrl(
   origin: string,
   path: string,
@@ -430,56 +490,23 @@ export function buildConfirmUrl(
   return `${origin.replace(/\/+$/, '')}${path}?token=${encodeURIComponent(token)}`;
 }
 
-export interface NewsletterScheduleInfo {
-  label: string;
-  wibDays: string;
-  wibTime: string;
-  wibHour: number;
-  wibMinute: number;
-  /** Ekspresi cron UTC yang dipakai di vercel.json. */
-  utcCron: string;
-  /** Hari kirim dalam WIB (0=Minggu ... 6=Sabtu); null berarti setiap hari. */
-  wibWeekdays: readonly number[] | null;
+/** Hash SHA-256 email (lowercase + trim) untuk log dedupe per penerima. */
+export function hashNewsletterEmail(email: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(email.trim().toLowerCase(), 'utf8')
+    .digest('hex');
 }
 
-/** Satu sumber jadwal untuk ketiga edisi. Semua waktu tayang dalam WIB (UTC+7). */
-export const NEWSLETTER_SCHEDULES: Record<
-  NewsletterEdition,
-  NewsletterScheduleInfo
-> = {
-  harian: {
-    label: 'Ringkasan Harian',
-    wibDays: 'Setiap hari',
-    wibTime: '06.00',
-    wibHour: 6,
-    wibMinute: 0,
-    utcCron: '0 23 * * *',
-    wibWeekdays: null,
-  },
-  ekonomi: {
-    label: 'Ekonomi & Pasar',
-    wibDays: 'Senin-Jumat',
-    wibTime: '07.30',
-    wibHour: 7,
-    wibMinute: 30,
-    utcCron: '30 0 * * 1-5',
-    wibWeekdays: [1, 2, 3, 4, 5],
-  },
-  mingguan: {
-    label: 'Analisis Mingguan',
-    wibDays: 'Sabtu',
-    wibTime: '09.00',
-    wibHour: 9,
-    wibMinute: 0,
-    utcCron: '0 2 * * 6',
-    wibWeekdays: [6],
-  },
-};
-
-export const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
-
-/** Toleransi keterlambatan setelah jam kirim (menit). */
-export const SCHEDULE_GRACE_MINUTES = 10;
+/** Header standar untuk pembatalan langganan satu klik (RFC 8058). */
+export function buildListUnsubscribeHeaders(
+  unsubscribeUrl: string,
+): Record<string, string> {
+  return {
+    'List-Unsubscribe': `<${unsubscribeUrl}>`,
+    'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  };
+}
 
 /** Pecah waktu sekarang menjadi jam WIB (UTC+7) tanpa bergantung zona waktu server. */
 export function getWibParts(date: Date = new Date()): {
@@ -516,13 +543,15 @@ export interface EditionScheduleStatus {
 }
 
 /**
- * Cek hari dan jam kirim edisi dalam WIB. Kirim hanya boleh mulai dari jam
- * jadwal sampai `graceMinutes` sesudahnya.
+ * Cek jendela jam kirim edisi dalam WIB. Vercel Hobby mengeksekusi cron di
+ * mana saja dalam jam UTC terjadwal (jitter hingga 59 menit), sehingga jendela
+ * penerimaan adalah satu jam penuh pada jam jadwal WIB (mis. Harian
+ * 06.00–06.59 WIB, Ekonomi 07.00–07.59 WIB, Mingguan 09.00–09.59 WIB).
  */
 export function checkEditionSchedule(
   edition: NewsletterEdition,
   date: Date = new Date(),
-  graceMinutes: number = SCHEDULE_GRACE_MINUTES,
+  windowMinutes: number = SCHEDULE_GRACE_MINUTES,
 ): EditionScheduleStatus {
   const info = NEWSLETTER_SCHEDULES[edition];
   const p = getWibParts(date);
@@ -530,12 +559,53 @@ export function checkEditionSchedule(
     return { onSchedule: false, reason: 'wrong_day' };
   }
   const nowMinutes = p.hour * 60 + p.minute;
-  const scheduled = info.wibHour * 60 + info.wibMinute;
-  if (nowMinutes < scheduled) return { onSchedule: false, reason: 'too_early' };
-  if (nowMinutes > scheduled + graceMinutes) {
+  const windowStart = info.wibHour * 60;
+  const windowEnd = windowStart + Math.max(1, windowMinutes) - 1;
+  if (nowMinutes < windowStart) return { onSchedule: false, reason: 'too_early' };
+  if (nowMinutes > windowEnd) {
     return { onSchedule: false, reason: 'too_late' };
   }
   return { onSchedule: true, reason: 'ok' };
+}
+
+/** Lama klaim dedupe tanpa `finished_at` dianggap basi (menit). */
+export const NEWSLETTER_CLAIM_STALE_MINUTES = 15;
+
+export interface NewsletterSendClaimState {
+  claimed_at: string;
+  finished_at: string | null;
+  sent?: number | null;
+  failed?: number | null;
+}
+
+export type SendClaimDecision =
+  | 'in_progress'
+  | 'already_sent'
+  | 'takeover_stale'
+  | 'takeover_retry';
+
+/**
+ * Tentukan tindakan untuk klaim newsletter_send_log yang sudah ada.
+ * - klaim belum selesai dan masih baru -> in_progress (jangan kirim ganda)
+ * - klaim belum selesai tapi basi -> takeover_stale (pulihkan)
+ * - klaim selesai dan bukan retry manual -> already_sent (lewati)
+ * - klaim selesai dan retry manual -> takeover_retry (lanjutkan yang gagal)
+ */
+export function decideExistingSendClaim(
+  claim: NewsletterSendClaimState,
+  options: { retry: boolean; now?: Date; staleMinutes?: number },
+): SendClaimDecision {
+  if (claim.finished_at) {
+    return options.retry ? 'takeover_retry' : 'already_sent';
+  }
+  const claimedMs = Date.parse(claim.claimed_at);
+  const nowMs = (options.now ?? new Date()).getTime();
+  const staleMs =
+    (options.staleMinutes ?? NEWSLETTER_CLAIM_STALE_MINUTES) * 60 * 1000;
+  if (!Number.isFinite(claimedMs) || nowMs - claimedMs >= staleMs) {
+    return 'takeover_stale';
+  }
+  return 'in_progress';
 }
 
 /** Petakan header `x-vercel-cron-schedule` ke edisi bila parameter URL hilang. */
