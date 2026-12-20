@@ -860,6 +860,21 @@ export function selectPublishableArticles(articles: Article[]): Article[] {
   return articles.filter((article) => hasReadableStory(article));
 }
 
+/**
+ * Artikel satwa liar / kejadian alam / taman nasional tidak relevan untuk
+ * gaya-hidup; arahkan ke kategori hiburan.
+ */
+function isWildlifeOrNatureArticle(raw: RawArticle): boolean {
+  const title = cleanText(raw.title) || '';
+  const excerpt =
+    cleanText(raw.description) || cleanText(raw.content).slice(0, 240);
+  const haystack = normalizeForMatch(`${title} ${excerpt}`).toLowerCase();
+
+  return /\b(ular|piton|satwa|reptil|tanjung puting|taman nasional)\b/.test(
+    haystack,
+  );
+}
+
 /** Pemetaan + penyaringan yang sama untuk semua sumber berita. */
 function mapArticles(
   raws: RawArticle[],
@@ -867,7 +882,13 @@ function mapArticles(
   provider: string,
 ): Article[] {
   const articles = raws
-    .map((raw) => mapArticle(raw, category, provider))
+    .map((raw) => {
+      const effectiveCategory =
+        category === 'gaya-hidup' && isWildlifeOrNatureArticle(raw)
+          ? 'hiburan'
+          : category;
+      return mapArticle(raw, effectiveCategory, provider);
+    })
     .filter((article): article is Article => article !== null);
 
   articles.forEach(rememberArticle);
@@ -1437,7 +1458,11 @@ function mapRssItems(items: ParsedRssItem[], label: string): Article[] {
   const articles: Article[] = [];
 
   for (const item of items) {
-    const article = mapArticle(item.raw, item.category, item.source);
+    const effectiveCategory =
+      item.category === 'gaya-hidup' && isWildlifeOrNatureArticle(item.raw)
+        ? 'hiburan'
+        : item.category;
+    const article = mapArticle(item.raw, effectiveCategory, item.source);
     if (article) {
       rememberArticle(article);
       articles.push(article);

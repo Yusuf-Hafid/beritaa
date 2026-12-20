@@ -36,6 +36,11 @@ export const mainNav: NavItem[] = [
     href: '/hukum',
     megaMenu: { title: 'Hukum', description: 'Putusan, regulasi, dan perkembangan hukum' },
   },
+  {
+    label: 'Gaya Hidup',
+    href: '/gaya-hidup',
+    megaMenu: { title: 'Gaya Hidup', description: 'Kesehatan, kuliner, dan travel' },
+  },
 ];
 
 export const footerLinkGroups = [

@@ -43,6 +43,12 @@ export const categories: Category[] = [
     color: 'hsl(210 40% 42%)',
     description: 'Putusan pengadilan, regulasi, dan perkembangan dunia hukum.',
   },
+  {
+    slug: 'gaya-hidup',
+    name: 'Gaya Hidup',
+    color: 'hsl(15 55% 47%)',
+    description: 'Kesehatan, kuliner, travel, dan inspirasi kehidupan sehari-hari.',
+  },
 ];
 
 export function getCategory(slug: string): Category | undefined {

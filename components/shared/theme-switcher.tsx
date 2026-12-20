@@ -221,13 +221,19 @@ export function ThemeSwitcher({ className, variant = 'icon' }: ThemeSwitcherProp
       y = rect.top + rect.height / 2;
     }
 
-    startThemeSwitch({
-      theme: isDark ? 'light' : 'dark',
-      x,
-      y,
-      setTheme,
-      setPendingTheme,
-    });
+    const theme: ThemeName = isDark ? 'light' : 'dark';
+    // Defer the (potentially heavy) view transition so the click handler
+    // returns immediately and keeps INP low; the reveal still runs right after.
+    setPendingTheme(theme);
+    setTimeout(() => {
+      startThemeSwitch({
+        theme,
+        x,
+        y,
+        setTheme,
+        setPendingTheme,
+      });
+    }, 0);
   };
 
   if (!mounted) {

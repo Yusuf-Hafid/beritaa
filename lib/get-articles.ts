@@ -254,10 +254,25 @@ export async function getArticlesByCategory(
   category: CategorySlug,
   lang = 'id',
 ): Promise<Article[]> {
-  const [editorial, news] = await Promise.all([
-    getEditorialArticles(category),
-    getCategoryFeed(category, lang),
-  ]);
+  // Berita satwa liar/kejadian alam yang direklasifikasi dari gaya-hidup
+  // tetap perlu tampil di kategori tujuannya (hiburan).
+  const editorialPromise = getEditorialArticles(category);
+  let news = await getCategoryFeed(category, lang);
+  // Feed gaya-hidup kini bisa memuat artikel yang direklasifikasi ke hiburan;
+  // halaman gaya-hidup hanya menampilkan artikel yang tetap gaya-hidup.
+  if (category === 'gaya-hidup') {
+    news = news.filter((article) => article.category === 'gaya-hidup');
+  }
+  if (category === 'hiburan') {
+    const extra = await getCategoryFeed('gaya-hidup', lang).catch(
+      () => [] as Article[],
+    );
+    news = [
+      ...news,
+      ...extra.filter((article) => article.category === 'hiburan'),
+    ];
+  }
+  const editorial = await editorialPromise;
 
   return localizeArticles(
     selectPublishableArticles(sortByDate(mergeArticles(editorial, news))),
@@ -433,10 +448,21 @@ export async function getMegaMenuArticles(
 ): Promise<Record<string, MegaMenuArticle[]>> {
   const entries = await Promise.all(
     categories.map(async (category) => {
-      const [editorial, news] = await Promise.all([
-        getEditorialArticles(category.slug),
-        getCategoryFeed(category.slug, lang),
-      ]);
+      const editorialPromise = getEditorialArticles(category.slug);
+      let news = await getCategoryFeed(category.slug, lang);
+      if (category.slug === 'gaya-hidup') {
+        news = news.filter((article) => article.category === 'gaya-hidup');
+      }
+      if (category.slug === 'hiburan') {
+        const extra = await getCategoryFeed('gaya-hidup', lang).catch(
+          () => [] as Article[],
+        );
+        news = [
+          ...news,
+          ...extra.filter((article) => article.category === 'hiburan'),
+        ];
+      }
+      const editorial = await editorialPromise;
       const merged = sortByDate(mergeArticles(editorial, news));
       const articles = await localizeArticles(
         merged.filter(isPublishableArticle),
