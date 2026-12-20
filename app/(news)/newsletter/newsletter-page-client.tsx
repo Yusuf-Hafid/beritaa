@@ -146,9 +146,48 @@ export function NewsletterPageClient({
             <span>{t(notice.text)}</span>
           </div>
         )}
+        {/* Urutan mobile/Android: Mengapa berlangganan (hanya tampil di mobile) */}
+        <section className="mb-10 rounded-2xl border border-border bg-muted/40 p-5 shadow-card sm:p-7 lg:hidden">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">
+            {t('Newsletter')}
+          </p>
+          <h2 className="mt-1 font-serif text-xl font-black tracking-tight text-foreground sm:text-2xl">
+            {t('Mengapa berlangganan')}
+          </h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-border bg-card p-4 shadow-card">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                <Layers className="h-4 w-4" aria-hidden />
+              </span>
+              <p className="mt-2 text-sm font-bold text-foreground">{t('Diringkas redaksi')}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                {t('Bukan tautan acak: setiap item dipilih dan diberi konteks oleh editor.')}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-4 shadow-card">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                <ShieldCheck className="h-4 w-4" aria-hidden />
+              </span>
+              <p className="mt-2 text-sm font-bold text-foreground">{t('Tanpa spam')}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                {t('Satu email per edisi, tanpa promosi terselubung atau email susulan.')}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-4 shadow-card">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                <SlidersHorizontal className="h-4 w-4" aria-hidden />
+              </span>
+              <p className="mt-2 text-sm font-bold text-foreground">{t('Mudah dikelola')}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                {t('Ubah preferensi atau berhenti kapan saja melalui tautan di footer email.')}
+              </p>
+            </div>
+          </div>
+        </section>
+
         <div className="grid gap-10 lg:grid-cols-3">
           {/* Form + Unsubscribe */}
-          <div className="space-y-6 lg:col-span-2">
+          <div className="order-2 space-y-6 lg:col-span-2 lg:order-none">
           <section
             className="rounded-2xl border border-border bg-card p-6 shadow-card sm:p-8"
             aria-labelledby="daftar-title"
@@ -213,7 +252,7 @@ export function NewsletterPageClient({
           </div>
 
           {/* Editions */}
-          <aside aria-labelledby="jadwal-title">
+          <aside aria-labelledby="jadwal-title" className="order-1 lg:order-none">
             <h2
               id="jadwal-title"
               className="font-serif text-xl font-bold text-foreground"
@@ -278,36 +317,39 @@ export function NewsletterPageClient({
           </aside>
         </div>
 
-        {/* ── Why subscribe ── */}
-        <section className="mt-14 rounded-2xl border border-border bg-muted/40 p-7">
-          <h2 className="font-serif text-xl font-bold text-foreground">
+        {/* ── Why subscribe ── (desktop only; mobile version above grid) */}
+        <section className="hidden mt-14 rounded-2xl border border-border bg-muted/40 p-5 shadow-card sm:p-7 lg:block">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">
+            {t('Newsletter')}
+          </p>
+          <h2 className="mt-1 font-serif text-xl font-black tracking-tight text-foreground sm:text-2xl">
             {t('Mengapa berlangganan')}
           </h2>
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/10 text-brand">
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-border bg-card p-4 shadow-card">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
                 <Layers className="h-4 w-4" aria-hidden />
               </span>
-              <p className="mt-3 text-sm font-bold text-foreground">{t('Diringkas redaksi')}</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-2 text-sm font-bold text-foreground">{t('Diringkas redaksi')}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 {t('Bukan tautan acak: setiap item dipilih dan diberi konteks oleh editor.')}
               </p>
             </div>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/10 text-brand">
+            <div className="rounded-xl border border-border bg-card p-4 shadow-card">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
                 <ShieldCheck className="h-4 w-4" aria-hidden />
               </span>
-              <p className="mt-3 text-sm font-bold text-foreground">{t('Tanpa spam')}</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-2 text-sm font-bold text-foreground">{t('Tanpa spam')}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 {t('Satu email per edisi, tanpa promosi terselubung atau email susulan.')}
               </p>
             </div>
-            <div className="rounded-xl border border-border bg-card p-5 shadow-card">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/10 text-brand">
+            <div className="rounded-xl border border-border bg-card p-4 shadow-card">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/10 text-brand">
                 <SlidersHorizontal className="h-4 w-4" aria-hidden />
               </span>
-              <p className="mt-3 text-sm font-bold text-foreground">{t('Mudah dikelola')}</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+              <p className="mt-2 text-sm font-bold text-foreground">{t('Mudah dikelola')}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                 {t('Ubah preferensi atau berhenti kapan saja melalui tautan di footer email.')}
               </p>
             </div>
