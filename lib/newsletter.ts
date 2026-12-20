@@ -100,9 +100,6 @@ export type EmailDomainCheckResult =
 
 const DNS_TIMEOUT_MS = 3000;
 
-/** Resolver tunggal yang dipakai ulang agar tidak membuat objek baru tiap panggilan. */
-const dnsResolver = new Resolver();
-
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -145,7 +142,7 @@ export async function verifyEmailDomain(
     return { ok: false, reason: 'undeliverable_domain' };
   }
 
-  const resolver = dnsResolver;
+  const resolver = new Resolver();
   try {
     const records = await withTimeout(resolver.resolveMx(domain), timeoutMs);
     if (records.length > 0) {

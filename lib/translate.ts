@@ -15,7 +15,6 @@ const MEMORY_ENDPOINT = 'https://api.mymemory.translated.net/get';
 const CACHE_TTL = 12 * 60 * 60_000;
 const FAILURE_TTL = 5 * 60_000;
 const MAX_CACHE_ENTRIES = 4000;
-const MAX_INFLIGHT_ENTRIES = 500;
 
 /** Batas per request agar URL tetap wajar dan respons cepat. */
 const GOOGLE_MAX_ITEMS = 6;
@@ -285,11 +284,6 @@ export async function translateText(
 
   const running = inflight.get(key);
   if (running) return running;
-
-  if (inflight.size >= MAX_INFLIGHT_ENTRIES) {
-    const oldest = inflight.keys().next().value;
-    if (oldest !== undefined) inflight.delete(oldest);
-  }
 
   const promise = translateTexts([trimmed], target, source)
     .then((values) => values[0] ?? trimmed)
