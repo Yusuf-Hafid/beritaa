@@ -18,6 +18,7 @@ export const revalidate = 300;
 const STOCK_REVALIDATE = 300;
 const limiter = createRateLimiter({ max: 60, windowMs: 60_000 });
 const HISTORY_DAYS = 30;
+const STOCK_FETCH_TIMEOUT_MS = 12_000;
 
 const yahooFinance = new YahooFinance({ suppressNotices: ['yahooSurvey'] });
 
@@ -82,10 +83,20 @@ async function fetchStock(
     const period1 = new Date();
     period1.setDate(period1.getDate() - HISTORY_DAYS);
 
-    const [quote, chart] = await Promise.all([
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const fetchPromise = Promise.all([
       yahooFinance.quote(symbol),
       yahooFinance.chart(symbol, { period1, interval: '1d' }),
-    ]);
+    ]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error('timeout'));
+      }, STOCK_FETCH_TIMEOUT_MS);
+      if (typeof timer.unref === 'function') timer.unref();
+    });
+    const [quote, chart] = await Promise.race([fetchPromise, timeoutPromise]);
 
     const price = toNumber(quote.regularMarketPrice);
     if (price === null || price <= 0) return null;
@@ -143,8 +154,10 @@ async function fetchStock(
       history,
     };
   } catch (error) {
+    const isTimeout =
+      error instanceof Error && /timeout/i.test(error.message);
     console.warn(
-      `[stocks] ${symbol} gagal:`,
+      `[stocks] ${symbol} gagal${isTimeout ? ' (timeout)' : ''}:`,
       error instanceof Error ? error.message : 'unknown error',
     );
     return null;

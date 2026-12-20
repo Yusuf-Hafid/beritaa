@@ -66,6 +66,7 @@ export async function GET(request: Request) {
     const response = await fetch(`${EXCHANGE_API}/${key}/latest/USD`, {
       next: { revalidate: RATES_REVALIDATE },
       headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!response.ok) {
@@ -124,8 +125,13 @@ export async function GET(request: Request) {
       },
     );
   } catch (error) {
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === 'TimeoutError' || error.name === 'AbortError');
     console.warn(
-      '[rates] gagal menghubungi ExchangeRate API:',
+      '[rates] gagal menghubungi ExchangeRate API' +
+        (isTimeout ? ' (timeout)' : '') +
+        ':',
       error instanceof Error ? error.message : 'unknown error',
     );
 

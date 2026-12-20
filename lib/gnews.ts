@@ -1086,6 +1086,9 @@ function resolveTarget(request: FeedRequest): FeedTarget {
 const MEMO_TTL = 60_000;
 const FAILURE_TTL = 5 * 60_000;
 
+/** Batas entri memo feed agar tidak tumbuh tanpa batas dalam jangka panjang. */
+const MAX_FEED_MEMO_ENTRIES = 200;
+
 const feedMemo = new Map<
   string,
   { expiresAt: number; value: NewsFeedResult }
@@ -1486,6 +1489,11 @@ function fetchRssText(url: string): Promise<string | null> {
     }
   })();
 
+  const RSS_TEXT_MEMO_LIMIT = 100;
+  if (rssTextMemo.size >= RSS_TEXT_MEMO_LIMIT) {
+    const oldest = rssTextMemo.keys().next().value;
+    if (oldest !== undefined) rssTextMemo.delete(oldest);
+  }
   const entry = { expiresAt: Date.now() + MEMO_TTL, promise };
   rssTextMemo.set(url, entry);
 
@@ -2149,6 +2157,10 @@ async function computeFeed(
   const lang = request.lang ?? 'id';
 
   const remember = (value: NewsFeedResult, ttl: number): NewsFeedResult => {
+    if (feedMemo.size >= MAX_FEED_MEMO_ENTRIES) {
+      const oldest = feedMemo.keys().next().value;
+      if (oldest !== undefined) feedMemo.delete(oldest);
+    }
     feedMemo.set(cacheKey, { expiresAt: Date.now() + ttl, value });
     return value;
   };
