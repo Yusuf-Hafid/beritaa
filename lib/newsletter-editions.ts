@@ -36,9 +36,9 @@ export const NEWSLETTER_SCHEDULES: Record<
   ekonomi: {
     label: 'Ekonomi & Pasar',
     wibDays: 'Senin–Jumat',
-    wibTime: '07.30',
+    wibTime: '07.00',
     wibHour: 7,
-    wibMinute: 30,
+    wibMinute: 0,
     utcCron: '30 0 * * 1-5',
     wibWeekdays: [1, 2, 3, 4, 5],
   },

@@ -176,7 +176,7 @@ function mapArticleRow(row: ArticleRow): Article | null {
 }
 
 /** Artikel tulisan redaksi dari Supabase (kosong bila belum dikonfigurasi). */
-async function getEditorialArticles(
+export async function getEditorialArticles(
   category?: CategorySlug,
 ): Promise<Article[]> {
   if (!isSupabaseAdminConfigured()) return [];

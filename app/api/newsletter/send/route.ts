@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getAllNewsArticles, isPublishableArticle } from '@/lib/gnews';
 import type { Article } from '@/lib/types';
+import { getEditorialArticles } from '@/lib/get-articles';
 import { categories } from '@/data/categories';
 import {
   createAdminClient,
@@ -49,6 +50,13 @@ const EDITION_ALIASES: Record<string, Edition> = {
   mingguan: 'mingguan',
   weekly: 'mingguan',
 };
+
+const WEEKLY_DEPTH_PATTERN =
+  /\b(analisis|mendalam|wawancara|riset|investigasi|tinjauan|kajian|prospek|strategi|tantangan|peluang|dampak|kebijakan|krisis|mengapa|kenapa|bagaimana|menakar|menimbang|akar|peta|potret)\b/i;
+const WEEKLY_SERVICE_PATTERN =
+  /\b(?:cara|daftar\w*|syarat|formasi|lowongan|pendaftar\w*|pendaftaran|resep|ucapan|link|download|kode|promo|harga|diskon|jadwal)\b/i;
+const ECONOMY_KEYWORD_PATTERN =
+  /\b(ekonomi|pasar|saham|ihsg|inflasi|suku bunga|bank|rupiah|investasi|bisnis|keuangan|fiskal|moneter|anggaran|ekspor|impor|umk|ump|pdb|apbn|pajak|komoditas)\b/i;
 
 const EDITION_ARTICLE_LIMIT: Record<Edition, number> = {
   harian: 10,
@@ -146,9 +154,17 @@ async function loadArticlePool(): Promise<{
   articles: Article[];
   rawCount: number;
 }> {
-  const all = await getAllNewsArticles('id');
-  const articles = all.filter(isPublishableArticle);
-  return { articles, rawCount: all.length };
+  const [all, editorial] = await Promise.all([
+    getAllNewsArticles('id'),
+    getEditorialArticles(),
+  ]);
+  const editorialSlugs = new Set(editorial.map((article) => article.slug));
+  const merged = [
+    ...editorial,
+    ...all.filter((article) => !editorialSlugs.has(article.slug)),
+  ];
+  const articles = merged.filter(isPublishableArticle);
+  return { articles, rawCount: merged.length };
 }
 
 function publishedTime(article: Article): number {
@@ -156,11 +172,22 @@ function publishedTime(article: Article): number {
   return Number.isFinite(time) ? time : 0;
 }
 
+function isEditorialArticle(article: Article): boolean {
+  return Boolean(article.author && !article.author.id.startsWith('source-'));
+}
+
 function pickArticles(pool: Article[], edition: Edition): Article[] {
-  const filtered =
-    edition === 'ekonomi'
-      ? pool.filter((a) => a.category === 'ekonomi')
-      : pool;
+  let filtered = pool;
+  if (edition === 'ekonomi') {
+    filtered = pool.filter((a) => a.category === 'ekonomi');
+    if (filtered.length === 0) {
+      // Jaring pengaman bila feed ekonomi kosong: pakai berita yang jelas
+      // membahas ekonomi/pasar dari kategori lain.
+      filtered = pool.filter((a) =>
+        ECONOMY_KEYWORD_PATTERN.test(`${a.title} ${a.excerpt}`),
+      );
+    }
+  }
   const sorted = [...filtered].sort(
     (a, b) => publishedTime(b) - publishedTime(a),
   );
@@ -174,14 +201,26 @@ function pickArticles(pool: Article[], edition: Edition): Article[] {
 
   if (edition === 'mingguan') {
     // Analisis Mingguan: satu tulisan panjang dari meja redaksi. Utamakan
-    // artikel mendalam (isi utuh terpanjang) dalam sepekan terakhir.
+    // artikel redaksi, lalu artikel mendalam yang bukan panduan layanan,
+    // dalam sepekan terakhir.
     const weekAgo = Date.now() - WEEKLY_WINDOW_MS;
     const recent = unique.filter((a) => publishedTime(a) >= weekAgo);
     const pool7 = recent.length > 0 ? recent : unique;
-    const depthPattern =
-      /(analisis|mendalam|wawancara|riset|laporan|investigasi|tinjauan|kajian|prospek|data)/i;
-    const inDepth = pool7.filter((a) => depthPattern.test(a.title + ' ' + a.excerpt));
-    const candidates = inDepth.length > 0 ? inDepth : pool7;
+    const editorial = pool7.filter(isEditorialArticle);
+    const nonService = pool7.filter(
+      (a) => !WEEKLY_SERVICE_PATTERN.test(a.title),
+    );
+    const inDepth = nonService.filter((a) =>
+      WEEKLY_DEPTH_PATTERN.test(`${a.title} ${a.excerpt}`),
+    );
+    const candidates =
+      editorial.length > 0
+        ? editorial
+        : inDepth.length > 0
+          ? inDepth
+          : nonService.length > 0
+            ? nonService
+            : pool7;
     let best: Article | null = null;
     let bestScore = -1;
     for (const article of candidates) {
@@ -189,6 +228,7 @@ function pickArticles(pool: Article[], edition: Edition): Article[] {
       for (const block of getFullArticleBlocks(article)) {
         score += block.text.length;
       }
+      if (WEEKLY_DEPTH_PATTERN.test(article.title)) score += 1500;
       if (score > bestScore) {
         best = article;
         bestScore = score;
@@ -744,7 +784,9 @@ async function handle(request: Request) {
   );
 
   if (subscribers.length === 0) {
-    console.log('[newsletter/send] tidak ada pelanggan untuk edisi ini.');
+    console.warn(
+      `[newsletter/send] tidak ada pelanggan untuk edisi ${targetEdition ?? 'all'} (total pelanggan=${allSubscribers.length}); email tidak dikirim.`,
+    );
     return NextResponse.json(
       {
         success: true,
