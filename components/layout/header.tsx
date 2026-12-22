@@ -28,6 +28,7 @@ export function Header({
 }) {
   const { t } = useI18n();
   const [activeMega, setActiveMega] = useState<string | null>(null);
+  const [preloadReady, setPreloadReady] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -47,6 +48,18 @@ export function Header({
     setMobileOpen(false);
     setSearchOpen(false);
   }, [pathname]);
+
+  // Warm category preview images lightly after initial load so hovering a
+  // category tab shows its thumbnails without a re-fetch/re-mount flicker.
+  useEffect(() => {
+    const trigger = () => setPreloadReady(true);
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback(trigger, { timeout: 1200 });
+      return () => (window as Window & { cancelIdleCallback: (id: number) => void }).cancelIdleCallback(id);
+    }
+    const timer = (window as Window).setTimeout(trigger, 900);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   return (
     <header
@@ -128,15 +141,14 @@ export function Header({
                   )}
                 </Link>
 
-                {/* Panel hanya di-mount saat kategorinya aktif. Dengan begitu
-                    tidak ada puluhan Link tersembunyi yang di-prefetch Next.js
-                    saat load awal, sehingga beban hidrasi dan server turun. */}
-                {activeMega === item.href && item.megaMenu && (
+                {item.megaMenu && (
                   <div
                     className={cn(
-                      'absolute top-full z-20 pt-2',
-                      index >= 4 ? 'right-0' : 'left-0'
+                      'absolute top-full z-20 pt-2 transition-opacity duration-150',
+                      index >= 4 ? 'right-0' : 'left-0',
+                      activeMega !== item.href && 'pointer-events-none opacity-0'
                     )}
+                    aria-hidden={activeMega !== item.href}
                   >
                     <div
                       id={`mega-${item.href.replace('/', '')}`}
@@ -149,8 +161,9 @@ export function Header({
                           megaArticles[item.href.replace('/', '')] ??
                           EMPTY_ARTICLES
                         }
-                        active
+                        active={activeMega === item.href}
                         order={index}
+                        preloadReady={preloadReady}
                       />
                     </div>
                   </div>

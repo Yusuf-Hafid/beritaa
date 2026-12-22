@@ -138,6 +138,104 @@ const initialState: MarketState = {
   updatedAt: null,
 };
 
+const STOCK_CACHE_TTL = 5 * 60 * 1000;
+const RATES_CACHE_TTL = 30 * 60 * 1000;
+
+interface MarketCacheEntry {
+  stocks: MarketStock[];
+  updatedAt: string | null;
+  expiresAt: number;
+}
+
+interface RatesCacheEntry {
+  rates: CurrencyRate[];
+  updatedAt: string | null;
+  expiresAt: number;
+}
+
+const clientMarketCache = new Map<Market, MarketCacheEntry>();
+const clientMarketRequests = new Map<Market, Promise<MarketCacheEntry>>();
+let clientRatesCache: RatesCacheEntry | null = null;
+let clientRatesRequest: Promise<RatesCacheEntry> | null = null;
+
+function readMarketCache(market: Market): MarketCacheEntry | null {
+  const cached = clientMarketCache.get(market);
+  if (!cached) return null;
+  if (cached.expiresAt <= Date.now()) {
+    clientMarketCache.delete(market);
+    return null;
+  }
+  return cached;
+}
+
+function fetchMarketData(market: Market): Promise<MarketCacheEntry> {
+  const cached = readMarketCache(market);
+  if (cached) return Promise.resolve(cached);
+
+  const pending = clientMarketRequests.get(market);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const response = await fetch(`/api/stocks?market=${market}`);
+    const payload = (await response.json()) as StocksPayload;
+
+    if (!response.ok || payload.status !== 'success' || !payload.stocks) {
+      throw new Error(payload.message ?? 'Data saham tidak tersedia.');
+    }
+
+    const entry: MarketCacheEntry = {
+      stocks: payload.stocks ?? [],
+      updatedAt: payload.updatedAt ?? null,
+      expiresAt: Date.now() + STOCK_CACHE_TTL,
+    };
+    clientMarketCache.set(market, entry);
+    return entry;
+  })().finally(() => {
+    clientMarketRequests.delete(market);
+  });
+
+  clientMarketRequests.set(market, request);
+  return request;
+}
+
+function readRatesCache(): RatesCacheEntry | null {
+  if (!clientRatesCache) return null;
+  if (clientRatesCache.expiresAt <= Date.now()) {
+    clientRatesCache = null;
+    return null;
+  }
+  return clientRatesCache;
+}
+
+function fetchRatesData(): Promise<RatesCacheEntry> {
+  const cached = readRatesCache();
+  if (cached) return Promise.resolve(cached);
+
+  if (clientRatesRequest) return clientRatesRequest;
+
+  const request = (async () => {
+    const response = await fetch('/api/rates');
+    const payload = (await response.json()) as RatesPayload;
+
+    if (!response.ok || payload.status !== 'success' || !payload.rates) {
+      throw new Error(payload.message ?? 'Kurs tidak tersedia.');
+    }
+
+    const entry: RatesCacheEntry = {
+      rates: payload.rates,
+      updatedAt: payload.updatedAt ?? null,
+      expiresAt: Date.now() + RATES_CACHE_TTL,
+    };
+    clientRatesCache = entry;
+    return entry;
+  })().finally(() => {
+    clientRatesRequest = null;
+  });
+
+  clientRatesRequest = request;
+  return request;
+}
+
 // Mata uang yang lazim ditampilkan tanpa desimal (ISO 4217 exponent 0 + IDR).
 const ZERO_DECIMAL_CURRENCIES = new Set([
   'BIF',
@@ -195,11 +293,18 @@ function currencyDigits(code: string, value = 0): number {
   return 2;
 }
 
+const absNumberFormatters = new Map<number, Intl.NumberFormat>();
+
 function formatAbsNumber(value: number, digits: number): string {
-  return new Intl.NumberFormat('id-ID', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(Math.abs(value));
+  let formatter = absNumberFormatters.get(digits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('id-ID', {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    absNumberFormatters.set(digits, formatter);
+  }
+  return formatter.format(Math.abs(value));
 }
 
 /**
@@ -251,17 +356,19 @@ function formatRate(value: number, code: string): string {
   return formatAbsNumber(value, currencyDigits(code, value));
 }
 
+const percentFormatter = new Intl.NumberFormat('id-ID', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: 'exceptZero',
+});
+
 /**
  * Persen locale id-ID; tanda mengikuti hasil pembulatan.
  * 0,004 → "0,00%" dan -0,004 → "0,00%" tanpa tanda.
  */
 function formatPercent(value: number): string {
   if (!Number.isFinite(value)) return '—';
-  return `${new Intl.NumberFormat('id-ID', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    signDisplay: 'exceptZero',
-  }).format(value)}%`;
+  return `${percentFormatter.format(value)}%`;
 }
 
 function percentTrend(formattedPercent: string): ChartTrend {
@@ -276,12 +383,14 @@ function trendTextClass(trend: ChartTrend): string {
   return 'text-muted-foreground';
 }
 
+const compactNumberFormatter = new Intl.NumberFormat('id-ID', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
 function formatVolume(value: number, currency: 'IDR' | 'USD'): string {
   if (!Number.isFinite(value) || value <= 0) return '—';
-  const formatted = new Intl.NumberFormat('id-ID', {
-    notation: 'compact',
-    maximumFractionDigits: 1,
-  }).format(value);
+  const formatted = compactNumberFormatter.format(value);
   const unit = currency === 'IDR' ? 'lembar' : 'saham';
   return `${formatted}\u00A0${unit}`;
 }
@@ -306,22 +415,6 @@ function parseAmount(raw: string): number | null {
   const value = Number(normalized);
   if (!Number.isFinite(value) || value < 0) return null;
   return value;
-}
-
-const updatedAtFormatter = new Intl.DateTimeFormat('id-ID', {
-  timeZone: 'Asia/Jakarta',
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-
-function formatUpdatedAt(iso: string | null | undefined): string | null {
-  if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return `${updatedAtFormatter.format(date)} WIB`;
 }
 
 const WEEKDAY_INDEX: Record<string, number> = {
@@ -558,30 +651,44 @@ export function MarketDashboard() {
   const [targetCode, setTargetCode] = useState('IDR');
   const [currencyQuery, setCurrencyQuery] = useState('');
   const [currencyOpen, setCurrencyOpen] = useState(false);
+  const [inView, setInView] = useState(false);
+  const [chartInView, setChartInView] = useState(false);
   const currencyBoxRef = useRef<HTMLDivElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const chartBoxRef = useRef<HTMLDivElement | null>(null);
 
   const loadMarket = useCallback(async (next: Market) => {
+    const cached = readMarketCache(next);
+    if (cached) {
+      setMarkets((prev) => ({
+        ...prev,
+        [next]: {
+          stocks: cached.stocks,
+          loading: false,
+          loaded: true,
+          error: null,
+          updatedAt: cached.updatedAt,
+        },
+      }));
+      return;
+    }
+
     setMarkets((prev) => ({
       ...prev,
       [next]: { ...prev[next], loading: true, error: null },
     }));
 
     try {
-      const response = await fetch(`/api/stocks?market=${next}`);
-      const payload = (await response.json()) as StocksPayload;
-
-      if (!response.ok || payload.status !== 'success' || !payload.stocks) {
-        throw new Error(payload.message ?? 'Data saham tidak tersedia.');
-      }
+      const data = await fetchMarketData(next);
 
       setMarkets((prev) => ({
         ...prev,
         [next]: {
-          stocks: payload.stocks ?? [],
+          stocks: data.stocks,
           loading: false,
           loaded: true,
           error: null,
-          updatedAt: payload.updatedAt ?? null,
+          updatedAt: data.updatedAt,
         },
       }));
     } catch (error) {
@@ -601,27 +708,73 @@ export function MarketDashboard() {
     }
   }, []);
 
+  // Data pasar baru diambil saat bagian ini mendekati viewport, supaya
+  // fetch dan inisialisasi grafik tidak menahan render awal beranda.
   useEffect(() => {
-    const state = markets[market];
-    if (!state.loaded && !state.loading) void loadMarket(market);
-  }, [market, markets, loadMarket]);
+    const node = sectionRef.current;
+    if (!node || inView) return;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, [inView]);
 
   useEffect(() => {
+    if (!inView) return;
+    const state = markets[market];
+    if (!state.loaded && !state.loading) void loadMarket(market);
+  }, [inView, market, markets, loadMarket]);
+
+  // Pasar lain disiapkan saat browser senggang supaya pindah tab tidak
+  // menunggu fetch baru.
+  useEffect(() => {
+    if (!inView || !markets[market].loaded) return;
+    const other: Market = market === 'nasional' ? 'internasional' : 'nasional';
+    if (markets[other].loaded || markets[other].loading) return;
+
+    const timer = window.setTimeout(() => {
+      void loadMarket(other);
+    }, 600);
+
+    return () => window.clearTimeout(timer);
+  }, [inView, market, markets, loadMarket]);
+
+  useEffect(() => {
+    if (!inView) return;
+
+    const cached = readRatesCache();
+    if (cached) {
+      setRates(cached.rates);
+      setRatesUpdatedAt(cached.updatedAt);
+      setRatesError(null);
+      setRatesLoading(false);
+      return;
+    }
+
     let active = true;
 
     const loadRates = async () => {
       try {
-        const response = await fetch('/api/rates');
-        const payload = (await response.json()) as RatesPayload;
-
-        if (!response.ok || payload.status !== 'success' || !payload.rates) {
-          throw new Error(payload.message ?? 'Kurs tidak tersedia.');
-        }
-
+        const data = await fetchRatesData();
         if (!active) return;
 
-        setRates(payload.rates);
-        setRatesUpdatedAt(payload.updatedAt ?? null);
+        setRates(data.rates);
+        setRatesUpdatedAt(data.updatedAt);
+        setRatesError(null);
       } catch (error) {
         if (!active) return;
         setRatesError(
@@ -637,7 +790,7 @@ export function MarketDashboard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [inView]);
 
   useEffect(() => {
     setNow(new Date());
@@ -672,6 +825,31 @@ export function MarketDashboard() {
     current.stocks.find((stock) => stock.symbol === picked[market]) ??
     current.stocks[0] ??
     null;
+
+  // Library grafik baru dimuat saat kartu grafik mendekati viewport.
+  useEffect(() => {
+    if (!activeStock || chartInView) return;
+    const node = chartBoxRef.current;
+    if (!node) return;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setChartInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setChartInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px 0px' },
+    );
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, [activeStock, chartInView]);
 
   const filteredCurrencies = useMemo(() => {
     const term = currencyQuery.trim().toLowerCase();
@@ -712,8 +890,6 @@ export function MarketDashboard() {
         })()
       : activeTrend;
 
-  const stockUpdatedLabel = formatUpdatedAt(current.updatedAt);
-  const ratesUpdatedLabel = formatUpdatedAt(ratesUpdatedAt);
   const marketStatus = now ? getMarketStatus(market, now) : null;
 
   const selectCurrency = (code: string) => {
@@ -724,6 +900,7 @@ export function MarketDashboard() {
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby="market-dashboard-title"
       className="overflow-hidden rounded-2xl border border-border bg-card shadow-card"
     >
@@ -776,10 +953,6 @@ export function MarketDashboard() {
 
           <div className="space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[0.6875rem] text-muted-foreground">
-              <p className="tabular-nums">
-                {stockUpdatedLabel ? `Diperbarui ${stockUpdatedLabel} · ` : ''}
-                Sumber: Yahoo Finance
-              </p>
               {marketStatus && (
                 <span
                   className={cn(
@@ -959,7 +1132,10 @@ export function MarketDashboard() {
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-xl border border-border bg-background/60 p-1.5 sm:p-2">
+              <div
+                ref={chartBoxRef}
+                className="overflow-hidden rounded-xl border border-border bg-background/60 p-1.5 sm:p-2"
+              >
                 <div className="mb-2 flex items-center gap-2 px-2 pt-1">
                   <p className="inline-flex items-center gap-1.5 text-[0.625rem] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">
                     <LineChartIcon
@@ -976,20 +1152,27 @@ export function MarketDashboard() {
                 </p>
 
                 {activeStock.history.length > 0 ? (
-                  <ChartErrorBoundary
-                    resetKey={activeStock.symbol}
-                    fallback={
-                      <div className="flex h-[260px] items-center justify-center px-4 text-center text-sm text-muted-foreground">
-                        Grafik belum tersedia.
-                      </div>
-                    }
-                  >
-                    <MarketChart
-                      points={activeStock.history}
-                      trend={chartTrend}
-                      currency={activeStock.currency}
+                  chartInView ? (
+                    <ChartErrorBoundary
+                      resetKey={activeStock.symbol}
+                      fallback={
+                        <div className="flex h-[260px] items-center justify-center px-4 text-center text-sm text-muted-foreground">
+                          Grafik belum tersedia.
+                        </div>
+                      }
+                    >
+                      <MarketChart
+                        points={activeStock.history}
+                        trend={chartTrend}
+                        currency={activeStock.currency}
+                      />
+                    </ChartErrorBoundary>
+                  ) : (
+                    <div
+                      className="h-[260px] w-full animate-pulse rounded-lg bg-muted/40"
+                      aria-hidden
                     />
-                  </ChartErrorBoundary>
+                  )
                 ) : (
                   <div className="flex h-[260px] items-center justify-center px-4 text-center text-sm text-muted-foreground">
                     Grafik belum tersedia.
@@ -1174,11 +1357,6 @@ export function MarketDashboard() {
             </div>
 
             <div className="mt-auto space-y-1 pt-4 text-[0.625rem] leading-relaxed text-muted-foreground">
-              {ratesUpdatedLabel && (
-                <p className="tabular-nums">
-                  Kurs diperbarui {ratesUpdatedLabel} · Sumber: ExchangeRate API
-                </p>
-              )}
               {ratesError && (
                 <p aria-live="polite" className="text-xs">
                   {ratesError}

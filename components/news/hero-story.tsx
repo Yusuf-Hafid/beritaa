@@ -93,7 +93,7 @@ export function HeroStory({
 
             {/* View all */}
             <Link
-              href="/"
+              href="/all-article"
               className="mt-5 flex items-center justify-center gap-1.5 rounded-full border border-border py-2.5 text-[0.625rem] font-extrabold uppercase tracking-[0.14em] text-foreground transition-all hover:border-brand hover:text-brand hover:bg-muted/40"
             >
               {t('Lihat semua berita terbaru')} →

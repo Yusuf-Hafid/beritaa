@@ -5,9 +5,9 @@ import { createRateLimiter, getClientKey } from '@/lib/newsletter';
 /**
  * GET /api/stocks?market=nasional|internasional
  *
- * Sumber data: Yahoo Finance lewat `yahoo-finance2` (`quote` untuk harga harian,
- * `chart` untuk riwayat 30 hari). Tidak ada angka sintetis: bila satu ticker
- * gagal, ticker itu dilewati dan sisanya tetap dikirim.
+ * Sumber data: Yahoo Finance lewat `yahoo-finance2` (`chart` untuk harga
+ * harian sekaligus riwayat 30 hari). Tidak ada angka sintetis: bila satu
+ * ticker gagal, ticker itu dilewati dan sisanya tetap dikirim.
  *
  * - nasional      → emiten bank IDX berakhiran `.JK`, mata uang IDR
  * - internasional → bank global USD, mata uang USD
@@ -82,27 +82,26 @@ async function fetchStock(
     const period1 = new Date();
     period1.setDate(period1.getDate() - HISTORY_DAYS);
 
-    const [quote, chart] = await Promise.all([
-      yahooFinance.quote(symbol),
-      yahooFinance.chart(symbol, { period1, interval: '1d' }),
-    ]);
-
-    const price = toNumber(quote.regularMarketPrice);
+    // Satu panggilan chart sudah memuat harga terakhir, perubahan harian,
+    // dan riwayat 30 hari, jadi quote terpisah tidak diperlukan.
+    const chart = await yahooFinance.chart(symbol, { period1, interval: '1d' });
+    const meta = chart.meta;
+    const price = toNumber(meta.regularMarketPrice);
     if (price === null || price <= 0) return null;
 
-    const previousClose = toNumber(quote.regularMarketPreviousClose);
-    const change =
-      toNumber(quote.regularMarketChange) ??
-      (previousClose !== null ? price - previousClose : 0);
     const percentChange =
-      toNumber(quote.regularMarketChangePercent) ??
-      (previousClose ? (change / previousClose) * 100 : 0);
+      toNumber(meta.regularMarketChangePercent) ??
+      toNumber(meta.fulldayChangePercent) ??
+      0;
+    const change =
+      toNumber(meta.fulldayChange) ??
+      (percentChange !== -100 ? price - price / (1 + percentChange / 100) : 0);
 
     const history: HistoryPoint[] = [];
     const seenDates = new Set<string>();
 
     // Candle terakhir yang belum selesai (close null) tetap dipetakan ke
-    // harga terakhir dari quote agar titik akhir grafik selaras dengan
+    // harga terakhir dari chart agar titik akhir grafik selaras dengan
     // harga yang ditampilkan di kartu detail saham.
     const lastIndex = chart.quotes.length - 1;
     for (let i = 0; i < chart.quotes.length; i++) {
@@ -131,14 +130,14 @@ async function fetchStock(
     return {
       symbol,
       displaySymbol: displaySymbolFor(symbol),
-      name: quote.longName ?? quote.shortName ?? displaySymbolFor(symbol),
+      name: meta.longName ?? meta.shortName ?? displaySymbolFor(symbol),
       currency,
       price,
       change,
       percentChange,
-      high: toNumber(quote.regularMarketDayHigh) ?? price,
-      low: toNumber(quote.regularMarketDayLow) ?? price,
-      volume: toNumber(quote.regularMarketVolume) ?? 0,
+      high: toNumber(meta.regularMarketDayHigh) ?? price,
+      low: toNumber(meta.regularMarketDayLow) ?? price,
+      volume: toNumber(meta.regularMarketVolume) ?? 0,
       isUp: change >= 0,
       history,
     };
@@ -155,25 +154,38 @@ const marketCache = new Map<
   MarketSlug,
   { expiresAt: number; stocks: MarketStock[] }
 >();
+const marketRequests = new Map<MarketSlug, Promise<MarketStock[]>>();
 
 async function loadMarket(market: MarketSlug): Promise<MarketStock[]> {
   const cached = marketCache.get(market);
   if (cached && cached.expiresAt > Date.now()) return cached.stocks;
 
-  const { currency, tickers } = MARKETS[market];
-  const results = await Promise.all(
-    tickers.map((ticker) => fetchStock(ticker, currency)),
-  );
-  const stocks = results.filter((stock): stock is MarketStock => stock !== null);
+  const pending = marketRequests.get(market);
+  if (pending) return pending;
 
-  if (stocks.length > 0) {
-    marketCache.set(market, {
-      expiresAt: Date.now() + STOCK_REVALIDATE * 1000,
-      stocks,
-    });
-  }
+  const request = (async () => {
+    const { currency, tickers } = MARKETS[market];
+    const results = await Promise.all(
+      tickers.map((ticker) => fetchStock(ticker, currency)),
+    );
+    const stocks = results.filter(
+      (stock): stock is MarketStock => stock !== null,
+    );
 
-  return stocks;
+    if (stocks.length > 0) {
+      marketCache.set(market, {
+        expiresAt: Date.now() + STOCK_REVALIDATE * 1000,
+        stocks,
+      });
+    }
+
+    return stocks;
+  })().finally(() => {
+    marketRequests.delete(market);
+  });
+
+  marketRequests.set(market, request);
+  return request;
 }
 
 export async function GET(request: Request) {

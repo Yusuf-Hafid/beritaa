@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { useTheme } from 'next-themes';
 import {
   AreaSeries,
@@ -25,21 +25,19 @@ const TREND_COLORS: Record<ChartTrend, string> = {
   flat: '#64748b',
 };
 
-/** Label sumbu dan nilai terakhir mengikuti format mata uang saham. */
-function priceFormatter(currency: 'IDR' | 'USD'): (price: number) => string {
-  if (currency === 'IDR') {
-    const formatter = new Intl.NumberFormat('id-ID', {
-      maximumFractionDigits: 0,
-    });
-    return (price) => `Rp${formatter.format(price)}`;
-  }
+const idrPriceFormatter = new Intl.NumberFormat('id-ID', {
+  maximumFractionDigits: 0,
+});
+const usdPriceFormatter = new Intl.NumberFormat('id-ID', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
-  const formatter = new Intl.NumberFormat('id-ID', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return (price) => `$${formatter.format(price)}`;
-}
+/** Label sumbu dan nilai terakhir mengikuti format mata uang saham. */
+const PRICE_FORMATTERS: Record<'IDR' | 'USD', (price: number) => string> = {
+  IDR: (price) => `Rp${idrPriceFormatter.format(price)}`,
+  USD: (price) => `$${usdPriceFormatter.format(price)}`,
+};
 
 /** Baca token warna Tailwind (triplet HSL) dari :root. */
 function cssColor(variable: string, fallback: string): string {
@@ -67,7 +65,7 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-export function MarketChart({
+export const MarketChart = memo(function MarketChart({
   points,
   height = 260,
   trend = 'flat',
@@ -155,7 +153,7 @@ export function MarketChart({
       priceFormat: {
         type: 'custom',
         minMove: currency === 'IDR' ? 1 : 0.01,
-        formatter: priceFormatter(currency),
+        formatter: PRICE_FORMATTERS[currency],
       },
     });
 
@@ -186,4 +184,4 @@ export function MarketChart({
       aria-label="Grafik pergerakan harga saham 30 hari terakhir"
     />
   );
-}
+});

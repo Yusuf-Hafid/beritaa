@@ -103,7 +103,7 @@ function MegaMenuThumb({
       width={80}
       height={56}
       className="h-14 w-20 flex-shrink-0 rounded-[2px] bg-muted object-cover"
-      loading="lazy"
+      loading="eager"
       decoding="async"
       referrerPolicy="no-referrer"
       draggable={false}
