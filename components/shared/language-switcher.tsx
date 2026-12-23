@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Check, ChevronDown, Globe, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { LANGUAGES, getLanguage } from '@/lib/i18n/languages';
@@ -38,6 +39,9 @@ export function LanguageSwitcher({
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPointerTypeRef = useRef('mouse');
   const generatedListId = useId();
   const listId = listboxId ?? generatedListId;
   const current = getLanguage(lang);
@@ -53,6 +57,50 @@ export function LanguageSwitcher({
         normalize(language.code).startsWith(keyword),
     );
   }, [query]);
+
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
+  const close = () => {
+    clearHoverTimer();
+    setOpen(false);
+  };
+
+  // Hover-to-open untuk pointer mouse: panel langsung terbuka dan input
+  // pencarian menerima fokus. Pointer sentuh tetap memakai klik (toggle).
+  const handlePointerEnter = (event: ReactPointerEvent<HTMLDivElement>) => {
+    lastPointerTypeRef.current = event.pointerType;
+    if (event.pointerType !== 'mouse') return;
+    clearHoverTimer();
+    setOpen(true);
+  };
+
+  const handlePointerLeave = (event: ReactPointerEvent<HTMLDivElement>) => {
+    lastPointerTypeRef.current = event.pointerType;
+    if (event.pointerType !== 'mouse') return;
+    // Grace singkat agar kursor bisa menyeberangi celah antara tombol dan
+    // panel tanpa menutup dropdown (tidak ada flicker tutup-buka).
+    clearHoverTimer();
+    hoverTimerRef.current = setTimeout(() => {
+      hoverTimerRef.current = null;
+      setOpen(false);
+    }, 180);
+  };
+
+  useEffect(() => () => clearHoverTimer(), []);
+
+  // Setiap kali panel terbuka (hover maupun klik), reset pencarian dan
+  // pindahkan fokus ke input agar pengguna bisa langsung mengetik.
+  useEffect(() => {
+    if (!open) return;
+    setQuery('');
+    setActive(0);
+    inputRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,15 +121,32 @@ export function LanguageSwitcher({
 
   const choose = (code: string) => {
     setLanguage(code);
-    setOpen(false);
+    close();
     setQuery('');
   };
 
   return (
-    <div ref={rootRef} className={cn('relative shrink-0', className)}>
+    <div
+      ref={rootRef}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+      className={cn('relative shrink-0', className)}
+    >
       <button
         type="button"
-        onClick={() => setOpen((value) => !value)}
+        onPointerDown={(event) => {
+          lastPointerTypeRef.current = event.pointerType;
+        }}
+        onClick={(event) => {
+          clearHoverTimer();
+          // Klik mouse saat panel sudah terbuka karena hover tidak menutup
+          // panel (mencegah flicker tutup-buka); sentuh & keyboard toggle.
+          if (event.detail > 0 && lastPointerTypeRef.current === 'mouse') {
+            setOpen(true);
+            return;
+          }
+          setOpen((value) => !value);
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`${t('Ganti bahasa')}: ${current?.code ?? lang}`}
@@ -115,7 +180,7 @@ export function LanguageSwitcher({
                 aria-hidden
               />
               <input
-                autoFocus
+                ref={inputRef}
                 type="text"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -135,7 +200,7 @@ export function LanguageSwitcher({
                     if (target) choose(target.code);
                   } else if (event.key === 'Escape') {
                     event.preventDefault();
-                    setOpen(false);
+                    close();
                   }
                 }}
                 className="w-full rounded-lg border border-border bg-background py-1.5 pl-8 pr-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none"
