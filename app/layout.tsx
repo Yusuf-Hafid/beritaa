@@ -3,8 +3,6 @@ import type { Metadata } from 'next';
 import Script from 'next/script';
 import localFont from 'next/font/local';
 import { ThemeProvider } from '@/components/providers/theme-provider';
-import { ServiceWorkerRegister } from '@/components/pwa/service-worker-register';
-import { OfflineBanner } from '@/components/pwa/offline-banner';
 
 const fontSerif = localFont({
   src: './fonts/fraunces-latin.woff2',
@@ -94,14 +92,12 @@ export default function RootLayout({
           enableColorScheme
           disableTransitionOnChange={false}
         >
-          <ServiceWorkerRegister />
-          <OfflineBanner />
           {children}
         </ThemeProvider>
-        {/* Ditangkap sebelum hidrasi agar event install tidak hilang saat
-            browser memicu beforeinstallprompt lebih awal dari React. */}
-        <Script id="kabarloka-pwa-install-capture" strategy="beforeInteractive">
-          {`window.addEventListener('beforeinstallprompt',function(event){event.preventDefault();window.__kabarlokaInstallPrompt=event;});`}
+        {/* Khusus Android: tangkap event install sebelum hidrasi agar tidak
+            hilang saat browser memicu beforeinstallprompt lebih awal. */}
+        <Script id="kabarloka-android-install-capture" strategy="beforeInteractive">
+          {`(function(){if(!/Android/i.test(navigator.userAgent))return;window.addEventListener('beforeinstallprompt',function(event){event.preventDefault();window.__kabarlokaAndroidInstallPrompt=event;});})();`}
         </Script>
       </body>
     </html>

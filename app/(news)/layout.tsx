@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react';
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
+import { AndroidInstallBanner } from '@/components/pwa/android-install-banner';
 import { getMegaMenuArticles, getSearchIndex } from '@/lib/get-articles';
 import { LanguageProvider } from '@/components/providers/language-provider';
 import { getServerI18n } from '@/lib/i18n/server';
@@ -32,6 +33,7 @@ export default async function NewsLayout({ children }: { children: ReactNode }) 
         {children}
       </main>
       <Footer />
+      <AndroidInstallBanner />
     </div>
     </LanguageProvider>
   );

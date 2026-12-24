@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Container } from '@/components/ui/container';
 import { ThemeSwitcher } from '@/components/shared/theme-switcher';
-import { InstallButton } from '@/components/pwa/install-button';
 import { SearchBar } from '@/components/shared/search-bar';
 import { LanguageSwitcher } from '@/components/shared/language-switcher';
 import { useI18n } from '@/components/providers/language-provider';
@@ -199,8 +198,6 @@ export function Header({
                 />
               </div>
             </div>
-
-            <InstallButton />
 
             <ThemeSwitcher />
 
