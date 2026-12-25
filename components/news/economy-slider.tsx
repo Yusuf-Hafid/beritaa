@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CategoryBadge } from '@/components/ui/category-badge';
 import { RelativeTime } from '@/components/shared/relative-time';
+import { articleHref } from '@/lib/article-route';
 import { cn } from '@/lib/utils';
 import { useI18n } from '@/components/providers/language-provider';
 
@@ -31,6 +32,9 @@ interface EconomySliderProps {
 
 export function EconomySlider({ slides, className }: EconomySliderProps) {
   const { t, lang } = useI18n();
+  const validSlides = slides.filter(
+    (slide) => articleHref(slide.slug) !== null,
+  );
   const [activeIndex, setActiveIndex] = useState(0);
   const [direction, setDirection] = useState<'next' | 'prev'>('next');
   const [autoplayPaused, setAutoplayPaused] = useState(false);
@@ -39,7 +43,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
   const lastSwipeAt = useRef(0);
   const resumeTimer = useRef<number | null>(null);
 
-  const total = slides.length;
+  const total = validSlides.length;
   const hasMultiple = total > 1;
 
   // Geser otomatis tiap 5 detik, berhenti saat pengguna berinteraksi.
@@ -66,9 +70,9 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
     []
   );
 
-  if (slides.length === 0) return null;
+  if (validSlides.length === 0) return null;
 
-  const active = slides[activeIndex] ?? slides[0];
+  const active = validSlides[activeIndex] ?? validSlides[0];
 
   const goTo = (index: number, dir: 'next' | 'prev' = 'next') => {
     setDirection(dir);
@@ -232,8 +236,10 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
         }}
       >
         <div className="slider__track h-full">
-          {slides.map((slide, index) => {
+          {validSlides.map((slide, index) => {
             const isActive = index === activeIndex;
+            const href = articleHref(slide.slug);
+            if (!href) return null;
 
             return (
               <div
@@ -246,7 +252,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
                 aria-hidden={!isActive}
               >
                 <Link
-                  href={`/artikel/${slide.slug}`}
+                  href={href}
                   className="group/slide block h-full"
                   tabIndex={isActive ? 0 : -1}
                   onClick={(event) => {
@@ -324,7 +330,7 @@ export function EconomySlider({ slides, className }: EconomySliderProps) {
           role="group"
           aria-label={t('Pilih slide ekonomi')}
         >
-          {slides.map((slide, index) => (
+          {validSlides.map((slide, index) => (
             <button
               key={slide.id}
               type="button"

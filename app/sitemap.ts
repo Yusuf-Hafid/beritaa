@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { categories } from '@/data/categories';
+import { articleHref } from '@/lib/article-route';
 import { getAllArticles } from '@/lib/get-articles';
 
 const BASE = 'https://kabarloka.vercel.app';
@@ -26,12 +27,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   let articleRoutes: MetadataRoute.Sitemap = [];
   try {
     const articles = await getAllArticles('id');
-    articleRoutes = articles.map((a) => ({
-      url: `${BASE}/artikel/${a.slug}`,
-      lastModified: new Date(a.publishedAt),
-      changeFrequency: 'weekly',
-      priority: 0.7,
-    }));
+    articleRoutes = articles.flatMap((a) => {
+      const href = articleHref(a.slug);
+      if (!href) return [];
+
+      return [
+        {
+          url: `${BASE}${href}`,
+          lastModified: new Date(a.publishedAt),
+          changeFrequency: 'weekly' as const,
+          priority: 0.7,
+        },
+      ];
+    });
   } catch {
     articleRoutes = [];
   }

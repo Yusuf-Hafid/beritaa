@@ -4,6 +4,7 @@ import { getAllArticles, getPopularArticles } from '@/lib/get-articles';
 import { categories } from '@/data/categories';
 import { CategoryIcon } from '@/components/ui/category-icon';
 import { MediaThumbnail } from '@/components/news/media-thumbnail';
+import { articleHref } from '@/lib/article-route';
 import { cn } from '@/lib/utils';
 import { getServerI18n } from '@/lib/i18n/server';
 
@@ -17,13 +18,16 @@ export async function Sidebar({ className }: SidebarProps) {
     getPopularArticles(5, lang).catch(() => []),
     getAllArticles(lang).catch(() => []),
   ]);
-  const popular =
-    popularResult.length > 0 ? popularResult : allArticles.slice(0, 5);
+  const popular = (
+    popularResult.length > 0 ? popularResult : allArticles.slice(0, 5)
+  ).filter((article) => articleHref(article.slug) !== null);
   const popularSlugs = new Set(popular.map((article) => article.slug));
   const rekomendasi = allArticles
     .filter(
       (article) =>
-        !article.isBreaking && !popularSlugs.has(article.slug),
+        !article.isBreaking &&
+        !popularSlugs.has(article.slug) &&
+        articleHref(article.slug) !== null,
     )
     .slice(0, 3);
 
@@ -44,10 +48,14 @@ export async function Sidebar({ className }: SidebarProps) {
         </div>
 
         <ol className="divide-y divide-border/60 px-5">
-          {popular.map((article, index) => (
+          {popular.map((article, index) => {
+            const href = articleHref(article.slug);
+            if (!href) return null;
+
+            return (
             <li key={article.id} className="group">
               <Link
-                href={`/artikel/${article.slug}`}
+                href={href}
                 className="grid grid-cols-[2rem_1fr] gap-3 py-3.5"
               >
                 <span
@@ -66,7 +74,8 @@ export async function Sidebar({ className }: SidebarProps) {
                 </div>
               </Link>
             </li>
-          ))}
+            );
+          })}
         </ol>
       </section>
 
@@ -84,10 +93,14 @@ export async function Sidebar({ className }: SidebarProps) {
         </div>
 
         <div className="divide-y divide-border/60 px-5">
-          {rekomendasi.map((article) => (
+          {rekomendasi.map((article) => {
+            const href = articleHref(article.slug);
+            if (!href) return null;
+
+            return (
             <Link
               key={article.id}
-              href={`/artikel/${article.slug}`}
+              href={href}
               className="group grid grid-cols-[4.5rem_1fr] gap-3 py-3.5"
             >
               <div className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted flex-shrink-0 shadow-sm">
@@ -104,7 +117,8 @@ export async function Sidebar({ className }: SidebarProps) {
                 </h3>
               </div>
             </Link>
-          ))}
+            );
+          })}
         </div>
       </section>
 

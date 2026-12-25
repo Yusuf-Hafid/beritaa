@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { articleHref } from '@/lib/article-route';
 import { cn } from '@/lib/utils';
 import { Container } from '@/components/ui/container';
 import { mainNav } from '@/data/menu';
@@ -128,7 +129,9 @@ export const MegaMenuItem = memo(function MegaMenuItem({
 }: MegaMenuItemProps) {
   const { t } = useI18n();
   const category = getCategory(slug);
-  const categoryArticles = articles.slice(0, 4);
+  const categoryArticles = articles
+    .filter((article) => articleHref(article.slug) !== null)
+    .slice(0, 4);
   const accent = category?.color ?? 'hsl(var(--brand))';
 
   return (
@@ -155,10 +158,14 @@ export const MegaMenuItem = memo(function MegaMenuItem({
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-          {categoryArticles.map((article, index) => (
+          {categoryArticles.map((article, index) => {
+            const href = articleHref(article.slug);
+            if (!href) return null;
+
+            return (
             <Link
               key={article.id}
-              href={`/artikel/${article.slug}`}
+              href={href}
               tabIndex={active ? undefined : -1}
               className="group flex gap-3 rounded-[2px] p-2 transition-colors hover:bg-line-soft"
             >
@@ -179,7 +186,8 @@ export const MegaMenuItem = memo(function MegaMenuItem({
                 </h4>
               </div>
             </Link>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

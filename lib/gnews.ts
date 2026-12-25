@@ -1,3 +1,4 @@
+import { isValidArticleSlug } from '@/lib/article-route';
 import type { Article, ArticleContent, CategorySlug } from '@/lib/types';
 import { fetchNytMostPopular, fetchNytSearch, fetchNytTopStories, type NytRawArticle } from '@/lib/nyt';
 import { translateTexts } from '@/lib/translate';
@@ -276,6 +277,51 @@ function cleanText(value?: string | null): string {
     .replace(/\[\+?\d+\s*chars\]/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Buang footer kredit dan larangan crawling/pengindeksan AI milik ANTARA dari
+ * satu blok teks isi berita. Footer selalu berada di akhir blok, jadi teks
+ * dipotong sejak penanda footer pertama; blok yang seluruhnya footer menjadi
+ * string kosong dan tidak dirender.
+ */
+export function stripAntaraBoilerplate(value: string): string {
+  if (!value) return '';
+
+  let cut = value.length;
+
+  for (const pattern of [
+    /\b(?:Penerjemah|Pewarta|Editor)\s*:/i,
+    /\bCopyright\s*©?\s*(?:ANTARA|\d{4}\s+ANTARA)\b/i,
+  ]) {
+    const match = pattern.exec(value);
+    if (match && match.index < cut) cut = match.index;
+  }
+
+  const prohibited = /\bDilarang\s+keras\b/i.exec(value);
+  if (
+    prohibited &&
+    prohibited.index < cut &&
+    /(?:crawling|pengindeksan|Kantor\s+Berita\s+ANTARA|\bAI\b|izin\s+tertulis|mengambil\s+konten)/i.test(
+      value.slice(prohibited.index),
+    )
+  ) {
+    cut = prohibited.index;
+  }
+
+  // Variasi kalimat larangan yang tidak diawali "Dilarang keras".
+  if (cut > 0 && /crawling|pengindeksan/i.test(value.slice(0, cut))) {
+    const notice =
+      /(?:^|[.!?]\s+)([^.!?]*\b(?:crawling|pengindeksan)\b[^.!?]*(?:Kantor\s+Berita\s+ANTARA|izin\s+tertulis)[^.!?]*[.!?]?)/i.exec(
+        value,
+      );
+    if (notice) {
+      const start = notice.index + (notice[0].length - notice[1].length);
+      if (start < cut) cut = start;
+    }
+  }
+
+  return value.slice(0, cut).trim();
 }
 
 /** Sebagian API mengirim string `"None"`/`"null"` sebagai pengganti nilai kosong. */
@@ -569,19 +615,20 @@ function buildContent(description: string, content: string): ArticleContent[] {
   const blocks: ArticleContent[] = [];
   const normalize = (value: string) =>
     value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const cleanDescription = stripAntaraBoilerplate(description);
 
-  if (description) {
-    blocks.push({ type: 'paragraph', text: description });
+  if (cleanDescription) {
+    blocks.push({ type: 'paragraph', text: cleanDescription });
   }
 
   content
     .split(/\n+/)
-    .map((paragraph) => cleanText(paragraph))
-    .filter((paragraph) => paragraph.length >= 40 && paragraph !== description)
+    .map((paragraph) => cleanText(stripAntaraBoilerplate(paragraph)))
+    .filter((paragraph) => paragraph.length >= 40 && paragraph !== cleanDescription)
     .forEach((paragraph) => {
       // `content` GNews sering mengulang deskripsi di awal kalimat. Bila begitu,
       // simpan versi terpanjang dan jangan tampilkan paragraf kembar.
-      const excerptKey = normalize(description).slice(0, 60);
+      const excerptKey = normalize(cleanDescription).slice(0, 60);
       const repeatsExcerpt =
         excerptKey.length > 0 &&
         (normalize(paragraph).startsWith(excerptKey) ||
@@ -654,7 +701,8 @@ function mapArticle(
   }
 
   const excerpt =
-    cleanText(raw.description) || cleanText(raw.content).slice(0, 240);
+    stripAntaraBoilerplate(cleanText(raw.description)) ||
+    stripAntaraBoilerplate(cleanText(raw.content)).slice(0, 240);
   const content = buildContent(excerpt, raw.content ?? '');
 
   // Tanpa ringkasan maupun isi, halaman detail akan kosong. Lebih baik
@@ -664,6 +712,7 @@ function mapArticle(
   const sourceName = cleanSourceName(raw.sourceName) || defaultSource;
   const authorName = cleanText(raw.authorName) || sourceName;
   const slug = `${slugify(title) || 'berita'}-${urlHash(url)}`;
+  if (!isValidArticleSlug(slug)) return null;
 
   const ageHours =
     (Date.now() - new Date(publishedAt).getTime()) / (1000 * 60 * 60);
@@ -704,7 +753,9 @@ function mapArticle(
  * detail selalu bisa menemukannya.
  * ------------------------------------------------------------------------- */
 
-const ARTICLE_CACHE_TTL = 30 * 60_000;
+// Kartu dari halaman yang masih terbuka bisa diklik lama setelah feed berganti;
+// simpan lebih lama agar resolusi detail tidak bergantung pada feed terkini.
+const ARTICLE_CACHE_TTL = 6 * 60 * 60_000;
 const ARTICLE_CACHE_LIMIT = 600;
 
 const articleCache = new Map<
@@ -849,15 +900,46 @@ export function isPublishableArticle(article: Article): boolean {
   return hasFullStory(article) || hasReadableStory(article);
 }
 
+const ROUTABLE_CATEGORIES = new Set<string>(Object.keys(CATEGORY_FEED));
+
+/**
+ * Identitas artikel bisa diresolusi oleh `/artikel/[slug]`: id terisi, slug
+ * URL-safe (satu segmen path, cocok persis dengan `params.slug`), kategori
+ * dikenal, judul terisi, serta tanggal terbit valid. Murah — tanpa memindai isi.
+ */
+function hasValidArticleRoute(article: Article): boolean {
+  return (
+    typeof article.id === 'string' &&
+    article.id.trim().length > 0 &&
+    isValidArticleSlug(article.slug) &&
+    ROUTABLE_CATEGORIES.has(article.category) &&
+    typeof article.title === 'string' &&
+    article.title.trim().length > 0 &&
+    typeof article.publishedAt === 'string' &&
+    !Number.isNaN(Date.parse(article.publishedAt))
+  );
+}
+
+/**
+ * Kelayakan rute artikel — aturan tunggal untuk daftar, tautan, dan resolver
+ * halaman detail. Artikel lolos bila isinya layak tampil DAN identitasnya bisa
+ * diresolusi oleh `/artikel/[slug]`.
+ */
+export function isRoutableArticle(article: Article): boolean {
+  return hasValidArticleRoute(article) && isPublishableArticle(article);
+}
+
 /**
  * Saring artikel: utamakan yang berisi utuh; artikel ringkasan hanya dipakai
- * bila tanpa itu feed akan kosong. Satu kalimat selalu dibuang.
+ * bila tanpa itu feed akan kosong. Artikel dengan rute tidak valid selalu
+ * dibuang agar tidak pernah tampil sebagai tautan yang berujung 404.
  */
 export function selectPublishableArticles(articles: Article[]): Article[] {
-  const full = articles.filter((article) => hasFullStory(article));
+  const routable = articles.filter(hasValidArticleRoute);
+  const full = routable.filter((article) => hasFullStory(article));
   if (full.length > 0) return full;
 
-  return articles.filter((article) => hasReadableStory(article));
+  return routable.filter((article) => hasReadableStory(article));
 }
 
 /**
@@ -2182,8 +2264,10 @@ async function computeFeed(
     // Ambil isi penuh (Antara/CNN/Detik) lebih dulu agar artikel yang hanya
     // berisi teaser satu kalimat bisa dibuang, bukan ditampilkan.
     const full = await enrichListing(articles, MAX_ARTICLES);
-    const selected =
-      full.length > 0 ? full : articles.filter(hasReadableStory);
+    // `full`/`hasReadableStory` sudah menjamin isi layak; cukup cek rute.
+    const selected = (
+      full.length > 0 ? full : articles.filter(hasReadableStory)
+    ).filter(hasValidArticleRoute);
 
     const dropped = articles.length - selected.length;
     if (dropped > 0) {
@@ -2547,7 +2631,7 @@ function paragraphsFromHtml(html: string): string[] {
   const seen = new Set<string>();
 
   const add = (value: string): void => {
-    const text = cleanText(value);
+    const text = cleanText(stripAntaraBoilerplate(cleanText(value)));
     if (text.length < 40) return;
     if (
       BOILERPLATE_PARAGRAPH_PATTERNS.some((pattern) => pattern.test(text))
@@ -2818,10 +2902,67 @@ async function finalizeArticleForDetail(
   enrich = true,
 ): Promise<Article | null> {
   const enriched = enrich ? await enrichArticleWithFullText(article) : article;
-  if (!isPublishableArticle(enriched)) return null;
+  if (!isRoutableArticle(enriched)) return null;
 
   rememberArticle(enriched);
   return localizeArticleForDetail(enriched, lang);
+}
+
+/**
+ * Cari artikel berdasarkan slug langsung pada kandidat mentah penyedia.
+ *
+ * Jalur `requestFeed` menyaring hasil dengan aturan tampilan (hanya berita
+ * berisi utuh, urut tanggal, dipotong `MAX_CANDIDATES`), sehingga artikel yang
+ * tadi tampil di kartu bisa terbuang dari hasil pencarian walau penyedia masih
+ * menyimpannya. Helper ini mencocokkan slug persis tanpa penyaringan tersebut.
+ */
+async function findNewsArticleBySlug(
+  slug: string,
+  lang: string,
+): Promise<Article | null> {
+  const title = titleFromSlug(slug);
+  if (!title) return null;
+
+  const words = title.split(/\s+/);
+  const queries = words.length > 6 ? [title, words.slice(0, 6).join(' ')] : [title];
+
+  for (const q of queries) {
+    const request: FeedRequest = { q, sortby: 'relevance', lang };
+    const target = resolveTarget(request);
+    const category: CategorySlug = 'nasional';
+
+    const [rss, nyt, newsApi] = await Promise.all([
+      requestRss(request),
+      requestNytSearch(q),
+      requestNewsApi(request, category),
+    ]);
+
+    const candidates = [...rss, ...nyt];
+    if (!newsApi.needsFallback) candidates.push(...newsApi.articles);
+
+    const fromCandidates = candidates.find((article) => article.slug === slug);
+    if (fromCandidates) return fromCandidates;
+
+    const gnews = await requestGNews(target, request, category);
+    if (!gnews.needsFallback) {
+      const found = gnews.articles.find((article) => article.slug === slug);
+      if (found) return found;
+    }
+
+    const currents = await fetchCurrentsFeed(request, category);
+    if (currents.status === 'ok') {
+      const found = currents.articles.find((article) => article.slug === slug);
+      if (found) return found;
+    }
+
+    const mediastack = await fetchMediaStackFeed(request, category);
+    if (mediastack.status === 'ok') {
+      const found = mediastack.articles.find((article) => article.slug === slug);
+      if (found) return found;
+    }
+  }
+
+  return null;
 }
 
 export async function getNewsArticleBySlug(
@@ -2829,7 +2970,7 @@ export async function getNewsArticleBySlug(
   lang = 'id',
   options: { enrich?: boolean } = {},
 ): Promise<Article | null> {
-  if (!isNewsArticleSlug(slug)) return null;
+  if (!isValidArticleSlug(slug) || !isNewsArticleSlug(slug)) return null;
 
   const { enrich = true } = options;
 
@@ -2846,16 +2987,7 @@ export async function getNewsArticleBySlug(
     return finalizeArticleForDetail(cached, lang, enrich);
   }
 
-  const query = titleFromSlug(slug);
-  if (!query) return null;
-
-  const { articles } = await requestFeed({
-    q: query,
-    sortby: 'relevance',
-    lang,
-  });
-  const found = articles.find((article) => article.slug === slug);
-
+  const found = await findNewsArticleBySlug(slug, lang);
   return found ? finalizeArticleForDetail(found, lang, enrich) : null;
 }
 

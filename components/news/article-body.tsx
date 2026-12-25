@@ -1,3 +1,4 @@
+import { stripAntaraBoilerplate } from '@/lib/gnews';
 import type { ArticleContent } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -16,12 +17,21 @@ function isKeySentence(sentence: string): boolean {
 }
 
 export function ArticleBody({ content, className }: ArticleBodyProps) {
+  // Pembersih akhir saat render: blok yang hanya berisi footer ANTARA dibuang
+  // agar tidak ada elemen kosong yang memicu pergeseran tata letak.
+  const blocks = content
+    .map((block) =>
+      block.type === 'image'
+        ? block
+        : { ...block, text: stripAntaraBoilerplate(block.text ?? '') },
+    )
+    .filter((block) => block.type === 'image' || (block.text ?? '').length > 0);
   let highlightBudget = 2;
   let leadHandled = false;
 
   return (
     <div className={cn('prose-kabarloka space-y-6 break-words', className)}>
-      {content.map((block, idx) => {
+      {blocks.map((block, idx) => {
         switch (block.type) {
           case 'heading':
             return (
@@ -32,7 +42,7 @@ export function ArticleBody({ content, className }: ArticleBodyProps) {
           case 'paragraph': {
             const sentences = splitSentences(block.text ?? '');
             const isFirstParagraph =
-              idx === 0 || content.slice(0, idx).every((b) => b.type !== 'paragraph');
+              idx === 0 || blocks.slice(0, idx).every((b) => b.type !== 'paragraph');
 
             return (
               <p key={idx} className="text-[1.0625rem] leading-[1.82] text-ink-soft">

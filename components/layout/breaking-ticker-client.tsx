@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Zap } from 'lucide-react';
 import { Container } from '@/components/ui/container';
+import { articleHref } from '@/lib/article-route';
 import { useI18n } from '@/components/providers/language-provider';
 
 interface TickerItem {
@@ -17,7 +18,10 @@ interface BreakingTickerClientProps {
 
 export function BreakingTickerClient({ items }: BreakingTickerClientProps) {
   const { t } = useI18n();
-  const loop = [...items, ...items, ...items];
+  const validItems = items.filter((item) => articleHref(item.slug) !== null);
+  if (validItems.length === 0) return null;
+
+  const loop = [...validItems, ...validItems, ...validItems];
 
   return (
     <div
@@ -40,12 +44,14 @@ export function BreakingTickerClient({ items }: BreakingTickerClientProps) {
           <div className="ticker-viewport relative flex-1 overflow-hidden">
             <div className="ticker-track flex w-max gap-8 whitespace-nowrap sm:gap-10">
               {loop.map((article, index) => {
-                const isDuplicate = index >= items.length;
+                const isDuplicate = index >= validItems.length;
+                const href = articleHref(article.slug);
+                if (!href) return null;
 
                 return (
                   <Link
                     key={`${article.id}-${index}`}
-                    href={`/artikel/${article.slug}`}
+                    href={href}
                     aria-hidden={isDuplicate || undefined}
                     tabIndex={isDuplicate ? -1 : undefined}
                     className="text-xs text-paper/90 transition-colors hover:text-brand sm:text-sm font-medium"

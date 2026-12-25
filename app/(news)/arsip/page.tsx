@@ -5,6 +5,7 @@ import { Container } from '@/components/ui/container';
 import { Breadcrumb } from '@/components/layout/breadcrumb';
 import { getAllArticles } from '@/lib/get-articles';
 import { getCategory } from '@/data/categories';
+import { articleHref } from '@/lib/article-route';
 
 export const metadata: Metadata = {
   title: 'Arsip',
@@ -16,9 +17,11 @@ export const metadata: Metadata = {
 };
 
 export default async function ArsipPage() {
-  const sorted = (await getAllArticles()).sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
-  );
+  const sorted = (await getAllArticles())
+    .filter((article) => articleHref(article.slug) !== null)
+    .sort(
+      (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+    );
 
 
   return (
@@ -60,11 +63,13 @@ export default async function ArsipPage() {
         <ul className="mt-8 divide-y divide-border rounded-2xl border border-border bg-card shadow-card">
           {sorted.map((article) => {
             const category = getCategory(article.category);
+            const href = articleHref(article.slug);
+            if (!href) return null;
 
             return (
               <li key={article.id}>
                 <Link
-                  href={`/artikel/${article.slug}`}
+                  href={href}
                   className="group flex flex-col gap-1.5 px-5 py-4 transition-colors hover:bg-muted/50 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
                 >
                   <div className="min-w-0">

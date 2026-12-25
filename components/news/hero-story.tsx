@@ -5,6 +5,7 @@ import { Clock } from 'lucide-react';
 import { ArticleCard } from '@/components/news/article-card';
 import { CategoryBadge } from '@/components/ui/category-badge';
 import { RelativeTime } from '@/components/shared/relative-time';
+import { articleHref } from '@/lib/article-route';
 import { cn } from '@/lib/utils';
 import type { Article } from '@/lib/types';
 import { useI18n } from '@/components/providers/language-provider';
@@ -23,6 +24,15 @@ export function HeroStory({
   className,
 }: HeroStoryProps) {
   const { t, lang } = useI18n();
+  const leadHref = articleHref(lead.slug);
+  if (!leadHref) return null;
+
+  const validSubStories = subStories.filter(
+    (article) => articleHref(article.slug) !== null,
+  );
+  const validStripStories = stripStories.filter(
+    (article) => articleHref(article.slug) !== null,
+  );
 
   return (
     <section
@@ -50,19 +60,23 @@ export function HeroStory({
                 <p className="eyebrow text-brand">{t('Terbaru')}</p>
               </div>
               <span className="text-kicker font-extrabold uppercase text-muted-foreground">
-                {subStories.length} {t('berita')}
+                {validSubStories.length} {t('berita')}
               </span>
             </div>
 
             {/* Stories list */}
             <div className="mt-3 flex flex-col gap-0 flex-1 divide-y divide-border/60">
-              {subStories.map((article, index) => (
+              {validSubStories.map((article, index) => {
+                const href = articleHref(article.slug);
+                if (!href) return null;
+
+                return (
                 <article
                   key={article.id}
                   className="group py-3.5 first:pt-0 last:pb-0"
                 >
                   <Link
-                    href={`/artikel/${article.slug}`}
+                    href={href}
                     className="flex items-start gap-4 rounded-lg p-1 transition-colors hover:bg-muted/40"
                   >
                     {/* Number */}
@@ -88,7 +102,8 @@ export function HeroStory({
                     </div>
                   </Link>
                 </article>
-              ))}
+                );
+              })}
             </div>
 
             {/* View all */}
@@ -104,7 +119,11 @@ export function HeroStory({
 
       {/* ── Headline strip ── */}
       <div className="grid rounded-2xl border border-border bg-card shadow-card overflow-hidden sm:grid-cols-3">
-        {stripStories.map((article, index) => (
+        {validStripStories.map((article, index) => {
+          const href = articleHref(article.slug);
+          if (!href) return null;
+
+          return (
           <article
             key={article.id}
             className={cn(
@@ -113,7 +132,7 @@ export function HeroStory({
             )}
           >
             <Link
-              href={`/artikel/${article.slug}`}
+              href={href}
               className="block p-4 sm:p-5 h-full hover:bg-muted/40 transition-colors"
             >
               <span className="eyebrow text-brand">0{index + 1}</span>
@@ -125,7 +144,8 @@ export function HeroStory({
               </p>
             </Link>
           </article>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

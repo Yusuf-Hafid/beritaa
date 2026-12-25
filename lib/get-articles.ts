@@ -1,4 +1,5 @@
 import { categories } from '@/data/categories';
+import { isValidArticleSlug } from '@/lib/article-route';
 import type {
   Article,
   ArticleContent,
@@ -13,9 +14,10 @@ import {
   getNytMostPopularArticles,
   hasFullStory,
   isNewsArticleSlug,
-  isPublishableArticle,
+  isRoutableArticle,
   localizeArticles,
   selectPublishableArticles,
+  stripAntaraBoilerplate,
 } from '@/lib/gnews';
 import {
   createAdminClient,
@@ -109,12 +111,10 @@ function parseContent(value: unknown): ArticleContent[] {
       continue;
     }
 
-    if (
-      (type === 'paragraph' || type === 'heading' || type === 'quote') &&
-      typeof block.text === 'string' &&
-      block.text.trim()
-    ) {
-      blocks.push({ type, text: block.text.trim() });
+    if (type === 'paragraph' || type === 'heading' || type === 'quote') {
+      if (typeof block.text !== 'string') continue;
+      const text = stripAntaraBoilerplate(block.text).trim();
+      if (text) blocks.push({ type, text });
     }
   }
 
@@ -136,7 +136,17 @@ function estimateReadTime(content: ArticleContent[], excerpt: string): number {
 }
 
 function mapArticleRow(row: ArticleRow): Article | null {
-  if (!row.id || !row.slug || !row.title || !row.published_at) return null;
+  if (
+    typeof row.id !== 'string' ||
+    typeof row.slug !== 'string' ||
+    typeof row.title !== 'string' ||
+    typeof row.published_at !== 'string' ||
+    !row.id.trim() ||
+    !row.title.trim() ||
+    !isValidArticleSlug(row.slug)
+  ) {
+    return null;
+  }
 
   const category = row.category?.replace(/_/g, '-') as CategorySlug;
   if (!CATEGORY_SLUGS.has(category)) return null;
@@ -303,6 +313,8 @@ export async function getArticleBySlug(
   slug: string,
   lang = 'id',
 ): Promise<Article | null> {
+  if (!isValidArticleSlug(slug)) return null;
+
   if (isNewsArticleSlug(slug)) {
     const article = await getNewsArticleBySlug(slug, lang);
     if (article) return article;
@@ -321,7 +333,7 @@ export async function getArticleBySlug(
         console.warn(`[article:${slug}] Supabase fetch failed:`, error.message);
       } else if (data) {
         const mapped = mapArticleRow(data as unknown as ArticleRow);
-        if (mapped && isPublishableArticle(mapped)) return mapped;
+        if (mapped && isRoutableArticle(mapped)) return mapped;
       }
     } catch (error) {
       console.warn(
@@ -334,7 +346,7 @@ export async function getArticleBySlug(
   const pool = await getAllNewsArticles(lang).catch(() => []);
   const found = pool.find((article) => article.slug === slug) ?? null;
 
-  if (!found || !isPublishableArticle(found)) return null;
+  if (!found || found.slug !== slug || !isRoutableArticle(found)) return null;
 
   const [localized] = await localizeArticles([found], lang);
   return localized ?? found;
@@ -357,11 +369,12 @@ export async function getRelatedArticles(
   for (const item of latest) {
     if (related.length >= limit) break;
     if (item.slug === article.slug || seen.has(item.slug)) continue;
+    if (!isRoutableArticle(item)) continue;
     seen.add(item.slug);
     related.push(item);
   }
 
-  return related.filter(isPublishableArticle).slice(0, limit);
+  return related.filter(isRoutableArticle).slice(0, limit);
 }
 
 /** Breaking ticker: berita < 3 jam, atau 6 terbaru bila tidak ada. */
@@ -465,7 +478,7 @@ export async function getMegaMenuArticles(
       const editorial = await editorialPromise;
       const merged = sortByDate(mergeArticles(editorial, news));
       const articles = await localizeArticles(
-        merged.filter(isPublishableArticle),
+        merged.filter(isRoutableArticle),
         lang,
       );
       const items: MegaMenuArticle[] = articles

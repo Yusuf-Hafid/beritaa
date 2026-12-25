@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
+import { articleHref } from '@/lib/article-route';
 import { cn } from '@/lib/utils';
 import { getCategory } from '@/data/categories';
 import { MediaThumbnail } from '@/components/news/media-thumbnail';
@@ -146,8 +147,9 @@ export function SearchBar({
     // Empty input lists the latest articles so the dropdown is useful on focus.
     // Selalu batasi jumlah hasil: tanpa query, jangan render seluruh indeks
     // (bisa puluhan gambar sekaligus dan memicu lonjakan koneksi).
-    if (!keyword) return items.slice(0, maxResults);
-    return items
+    const validItems = items.filter((item) => articleHref(item.slug) !== null);
+    if (!keyword) return validItems.slice(0, maxResults);
+    return validItems
       .filter((item) => {
         const categoryName =
           getCategory(item.category)?.name ?? item.category.replace(/-/g, ' ');
@@ -267,9 +269,10 @@ export function SearchBar({
           } else if (event.key === 'Enter' && isOpen && activeIndex >= 0) {
             event.preventDefault();
             const target = results[activeIndex];
-            if (target) {
+            const targetHref = target ? articleHref(target.slug) : null;
+            if (targetHref) {
               close();
-              router.push(`/artikel/${target.slug}`);
+              router.push(targetHref);
             }
           }
           onKeyDown?.(event);
@@ -297,6 +300,9 @@ export function SearchBar({
             >
               {results.map((item, index) => {
                 const category = getCategory(item.category);
+                const href = articleHref(item.slug);
+                if (!href) return null;
+
                 return (
                   <li
                     key={item.slug}
@@ -305,7 +311,7 @@ export function SearchBar({
                     aria-selected={index === activeIndex}
                   >
                     <Link
-                      href={`/artikel/${item.slug}`}
+                      href={href}
                       onClick={close}
                       onMouseEnter={() => setActiveIndex(index)}
                       className={cn(

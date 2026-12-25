@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { articleHref } from '@/lib/article-route';
 import { cn } from '@/lib/utils';
 import { CategoryBadge } from '@/components/ui/category-badge';
 import { RelativeTime } from '@/components/shared/relative-time';
@@ -30,11 +31,15 @@ export function ArticleCard({
   headingLevel = 'h2',
   rank,
 }: ArticleCardProps) {
+  const href = articleHref(article.slug);
+  if (!href) return null;
+
   switch (variant) {
     case 'lead':
       return (
         <LeadCard
           article={article}
+          href={href}
           priority={priority}
           loading={loading}
           headingLevel={headingLevel}
@@ -42,13 +47,13 @@ export function ArticleCard({
         />
       );
     case 'compact':
-      return <CompactCard article={article} rank={rank} loading={loading} className={className} />;
+      return <CompactCard article={article} href={href} rank={rank} loading={loading} className={className} />;
     case 'horizontal':
-      return <HorizontalCard article={article} loading={loading} className={className} />;
+      return <HorizontalCard article={article} href={href} loading={loading} className={className} />;
     case 'featured':
-      return <FeaturedCard article={article} priority={priority} loading={loading} className={className} />;
+      return <FeaturedCard article={article} href={href} priority={priority} loading={loading} className={className} />;
     default:
-      return <DefaultCard article={article} priority={priority} loading={loading} className={className} />;
+      return <DefaultCard article={article} href={href} priority={priority} loading={loading} className={className} />;
   }
 }
 
@@ -107,11 +112,13 @@ function BreakingBadge() {
 /* ── Default card ── */
 function DefaultCard({
   article,
+  href,
   priority,
   loading,
   className,
 }: {
   article: Article;
+  href: string;
   priority: boolean;
   loading?: 'eager' | 'lazy';
   className?: string;
@@ -123,7 +130,7 @@ function DefaultCard({
         className
       )}
     >
-      <Link href={`/artikel/${article.slug}`} className="flex h-full flex-col">
+      <Link href={href} className="flex h-full flex-col">
         <div className="card-media relative aspect-[16/10] overflow-hidden rounded-lg bg-muted shadow-sm">
           <MediaThumbnail
             src={article.thumbnailUrl}
@@ -165,12 +172,14 @@ function DefaultCard({
 /* ── Lead card (hero) ── */
 function LeadCard({
   article,
+  href,
   priority,
   loading,
   headingLevel,
   className,
 }: {
   article: Article;
+  href: string;
   priority: boolean;
   loading?: 'eager' | 'lazy';
   headingLevel: 'h1' | 'h2';
@@ -183,24 +192,24 @@ function LeadCard({
   return (
     <article
       className={cn(
-        'card-lift group relative overflow-hidden rounded-2xl border border-border bg-card shadow-lift',
+        'group relative overflow-hidden rounded-2xl border border-border bg-card shadow-lift',
         className
       )}
     >
-      <Link href={`/artikel/${article.slug}`} className="block">
-        <div className="card-media relative aspect-[16/10] overflow-hidden bg-neutral-900 sm:aspect-[16/9] md:min-h-[385px]">
+      <Link href={href} className="block">
+        <div className="card-media relative aspect-[16/10] w-full overflow-hidden bg-neutral-900 sm:aspect-[16/9] lg:min-h-[420px] [&_img]:[backface-visibility:visible]">
           <MediaThumbnail
             src={article.thumbnailUrl}
             alt={article.thumbnailAlt}
             sizes="(max-width: 768px) 100vw, 66vw"
-            className="object-cover transition-transform duration-700 ease-editorial group-hover:scale-105"
+            className="z-0 object-cover transition-transform duration-700 ease-editorial group-hover:scale-105"
             priority={priority}
             loading={loading}
           />
 
           {/* Full overlay with solid contrast fallback for white text */}
           <div
-            className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/80 to-black/25 pointer-events-none"
+            className="absolute inset-0 z-[1] bg-gradient-to-t from-black/95 via-black/80 to-black/25 pointer-events-none"
             aria-hidden
           />
 
@@ -212,7 +221,7 @@ function LeadCard({
                 asLink={false}
               />
             </div>
-            <Heading className="mt-1.5 line-clamp-4 font-sans text-display font-extrabold leading-[1.04] tracking-tight text-white text-balance transition-colors group-hover:text-brand-light break-words">
+            <Heading className="mt-1.5 line-clamp-4 pb-2 font-sans text-display font-extrabold leading-[1.08] tracking-tight text-white text-balance transition-colors group-hover:text-brand-light break-words">
               {article.title}
             </Heading>
             <p className="mt-1.5 line-clamp-2 max-w-2xl text-base leading-relaxed text-white">
@@ -247,11 +256,13 @@ function LeadCard({
 /* ── Compact card ── */
 function CompactCard({
   article,
+  href,
   rank,
   loading,
   className,
 }: {
   article: Article;
+  href: string;
   rank?: number;
   loading?: 'eager' | 'lazy';
   className?: string;
@@ -261,7 +272,7 @@ function CompactCard({
   return (
     <article className={cn('group', className)}>
       <Link
-        href={`/artikel/${article.slug}`}
+        href={href}
         className={cn(
           'flex items-start gap-3 rounded-lg p-1.5 transition-colors hover:bg-muted/50',
           rank ? 'grid grid-cols-[2rem_5rem_1fr]' : 'grid grid-cols-[5.25rem_1fr]'
@@ -299,10 +310,12 @@ function CompactCard({
 /* ── Horizontal card ── */
 function HorizontalCard({
   article,
+  href,
   loading,
   className,
 }: {
   article: Article;
+  href: string;
   loading?: 'eager' | 'lazy';
   className?: string;
 }) {
@@ -313,7 +326,7 @@ function HorizontalCard({
         className
       )}
     >
-      <Link href={`/artikel/${article.slug}`} className="flex h-full flex-col sm:flex-row">
+      <Link href={href} className="flex h-full flex-col sm:flex-row">
         <div className="card-media relative aspect-[16/10] w-full overflow-hidden bg-muted sm:aspect-auto sm:w-[42%] flex-shrink-0">
           <MediaThumbnail
             src={article.thumbnailUrl}
@@ -350,11 +363,13 @@ function HorizontalCard({
 /* ── Featured card (overlay style) ── */
 function FeaturedCard({
   article,
+  href,
   priority,
   loading,
   className,
 }: {
   article: Article;
+  href: string;
   priority: boolean;
   loading?: 'eager' | 'lazy';
   className?: string;
@@ -368,7 +383,7 @@ function FeaturedCard({
         className
       )}
     >
-      <Link href={`/artikel/${article.slug}`} className="block">
+      <Link href={href} className="block">
         <div className="card-media relative aspect-[4/5] overflow-hidden bg-neutral-900 sm:aspect-[3/4]">
           <MediaThumbnail
             src={article.thumbnailUrl}
